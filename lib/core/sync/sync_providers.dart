@@ -1,0 +1,64 @@
+import 'package:drift/drift.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../database/app_database.dart';
+import '../../features/auth/auth_providers.dart';
+import '../../features/auth/perfil.dart';
+import '../providers.dart';
+import 'sync_engine.dart';
+
+const _comuns = [
+  'oficinas',
+  'usuarios',
+  'parametros',
+  'veiculos',
+  'veiculo_atributos',
+  'mecanicos',
+  'pecas',
+  'ordens_servico',
+  'os_itens',
+  'comissoes',
+  'comissao_regras',
+];
+const _balcao = [
+  'fornecedores',
+  'vendas',
+  'venda_itens',
+  'venda_devolucoes',
+  'venda_devolucao_itens',
+  'recebimentos',
+];
+const _gestao = [
+  'contas_financeiras',
+  'pagamentos',
+  'lancamentos',
+  'fechamentos_caixa',
+  'fechamentos_comissao',
+  'convites',
+];
+
+/// Tabelas que cada função recebe (o banco já filtra por RLS; isto evita consultas inúteis).
+List<String> tabelasDaFuncao(Funcao? funcao) => switch (funcao) {
+      Funcao.admin => [..._comuns, ..._balcao, ..._gestao],
+      Funcao.atendente => [..._comuns, ..._balcao],
+      _ => _comuns,
+    };
+
+/// Vive enquanto a tela inicial estiver aberta (usuário logado).
+final syncEngineProvider = Provider.autoDispose<SyncEngine>((ref) {
+  final funcao = ref.watch(perfilProvider.select((p) => p.valueOrNull?.funcao));
+  final motor = SyncEngine(
+    ref.watch(databaseProvider),
+    ref.watch(supabaseProvider),
+    tabelas: tabelasDaFuncao(funcao),
+  );
+  motor.iniciar();
+  ref.onDispose(motor.parar);
+  return motor;
+});
+
+/// Operações ainda não enviadas (status 'pendente') ou rejeitadas pelo servidor ('erro').
+final outboxProvider = StreamProvider.autoDispose<List<ItemOutbox>>((ref) {
+  final db = ref.watch(databaseProvider);
+  return (db.select(db.syncOutbox)..orderBy([(o) => OrderingTerm.asc(o.id)]))
+      .watch();
+});

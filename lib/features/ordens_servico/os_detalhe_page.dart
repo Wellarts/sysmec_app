@@ -1,0 +1,729 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/tema.dart';
+import '../../core/data/armazem.dart';
+import '../../core/data/consultas.dart';
+import '../../core/ui/campos.dart';
+import '../../core/ui/cartao.dart';
+import '../../core/ui/documento_pdf.dart';
+import '../../core/ui/selecionar.dart';
+import '../../core/util/calculos.dart';
+import '../../core/util/formatos.dart';
+import '../../core/util/json.dart';
+import '../auth/perfil.dart';
+import 'os_page.dart';
+
+String _rotuloAcao(String atual, String novo) => switch (novo) {
+      'aprovada' => 'Aprovar orçamento',
+      'em_andamento' =>
+        atual == 'aprovada' ? 'Iniciar serviço' : 'Retomar serviço',
+      'aguardando_peca' => 'Aguardando peça',
+      'concluida' => 'Concluir OS',
+      'entregue' => 'Entregar veículo',
+      'cancelada' => 'Cancelar OS',
+      _ => novo,
+    };
+
+class OsDetalhePage extends ConsumerWidget {
+  const OsDetalhePage({super.key, required this.perfil, required this.osId});
+
+  final Perfil perfil;
+  final String osId;
+
+  bool get _balcao => perfil.funcao != Funcao.mecanico;
+
+  Future<void> _mudarStatus(
+      BuildContext context, WidgetRef ref, String atual, String novo) async {
+    if (novo == 'cancelada') {
+      final ok = await confirmar(context,
+          titulo: 'Cancelar a OS?',
+          mensagem:
+              'A reserva de peças será liberada. Essa ação não pode ser desfeita.',
+          confirmacao: 'Cancelar OS');
+      if (!ok) return;
+    }
+    await ref
+        .read(armazemProvider)
+        .atualizar('ordens_servico', osId, {'status': novo});
+  }
+
+  Future<void> _abrirItem(BuildContext context, WidgetRef ref,
+      {Json? item, String? mecanicoPadrao}) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => ItemOsSheet(
+          perfil: perfil,
+          osId: osId,
+          item: item,
+          mecanicoPadraoId: mecanicoPadrao),
+    );
+  }
+
+  Future<void> _desconto(BuildContext context, WidgetRef ref, Json os) async {
+    final controlador = TextEditingController(
+      text: os.inteiro('desconto_centavos') == 0
+          ? ''
+          : formatarMoeda(os.inteiro('desconto_centavos'))
+              .replaceFirst('R\$ ', ''),
+    );
+    final valor = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Desconto da OS'),
+        content: TextField(
+          controller: controlador,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: decoracaoCampo(ctx, 'Valor do desconto',
+              icone: Icons.attach_money),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(ctx, lerMoeda(controlador.text) ?? 0),
+            child: const Text('Aplicar'),
+          ),
+        ],
+      ),
+    );
+    controlador.dispose();
+    if (valor == null) return;
+    await ref
+        .read(armazemProvider)
+        .atualizar('ordens_servico', osId, {'desconto_centavos': valor});
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final os = lerTabela(ref, 'ordens_servico')
+        .where((o) => o.str('id') == osId)
+        .firstOrNull;
+    if (os == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Ordem de serviço')),
+        body: const EstadoVazio(
+            mensagem:
+                'Ordem de serviço não encontrada (aguarde a sincronização).'),
+      );
+    }
+
+    final agora = DateTime.now();
+    final itens = lerTabela(ref, 'os_itens')
+        .where((i) => i.str('os_id') == osId && i['deleted_at'] == null)
+        .toList()
+      ..sort((a, b) => (a.data('created_at') ?? agora)
+          .compareTo(b.data('created_at') ?? agora));
+    final recebimentos = lerTabela(ref, 'recebimentos')
+        .where((r) => r.str('os_id') == osId && r['deleted_at'] == null)
+        .toList();
+    final cliente = lerClientes(ref)[os.str('cliente_id')];
+    final veiculo = porId(lerTabela(ref, 'veiculos'))[os.str('veiculo_id')];
+    final mecanicos = porId(lerTabela(ref, 'mecanicos'));
+    final esquema = Theme.of(context).colorScheme;
+    final texto = Theme.of(context).textTheme;
+
+    final status = os.str('status');
+    final totais = totaisOs(os, itens);
+    final recebido = recebimentos
+        .where((r) => r.str('status') == 'recebido')
+        .fold<int>(0, (soma, r) => soma + r.inteiro('valor_centavos'));
+    final saldo = totais.total - recebido;
+    final proximos = proximosStatusOs(status, perfil.funcao.name);
+
+    final documento = documentoDaOs(
+      os: os,
+      itens: itens,
+      recebimentos: recebimentos,
+      oficina: lerOficina(ref),
+      cliente: cliente?.nome,
+      veiculo: veiculo == null ? null : rotuloVeiculo(veiculo),
+    );
+
+    return Scaffold(
+      appBar: AppBar(title: Text('OS ${numeroOs(os)}')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 900),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: [
+              Cartao(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                            child: Text(cliente?.nome ?? '-',
+                                style: texto.titleLarge)),
+                        Etiqueta(rotulosStatusOs[status] ?? status,
+                            tom: tomStatusOs(status)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(rotuloVeiculo(veiculo)),
+                    if (os.strN('mecanico_responsavel_id') != null)
+                      Text(
+                          'Responsável: ${mecanicos[os.str('mecanico_responsavel_id')]?.str('nome') ?? '-'}',
+                          style: texto.bodySmall
+                              ?.copyWith(color: esquema.onSurfaceVariant)),
+                    if (os.strN('medidor_entrada') != null)
+                      Text(
+                          'Entrada: ${formatarQuantidade(os.decimal('medidor_entrada'))} ${veiculo?.str('unidade_medidor', 'km') ?? 'km'}',
+                          style: texto.bodySmall
+                              ?.copyWith(color: esquema.onSurfaceVariant)),
+                    if (os.strN('defeito_relatado') != null) ...[
+                      const SizedBox(height: 8),
+                      Text(os.str('defeito_relatado')),
+                    ],
+                  ],
+                ),
+              ),
+              if (proximos.isNotEmpty) ...[
+                const TituloSecao('Andamento'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final p in proximos)
+                      p == 'cancelada'
+                          ? OutlinedButton(
+                              onPressed: () =>
+                                  _mudarStatus(context, ref, status, p),
+                              child: Text(_rotuloAcao(status, p)),
+                            )
+                          : FilledButton.tonal(
+                              onPressed: () =>
+                                  _mudarStatus(context, ref, status, p),
+                              child: Text(_rotuloAcao(status, p)),
+                            ),
+                  ],
+                ),
+              ],
+              TituloSecao(
+                'Itens',
+                acao: osEditavel(status)
+                    ? TextButton.icon(
+                        onPressed: () => _abrirItem(context, ref,
+                            mecanicoPadrao: os.strN('mecanico_responsavel_id')),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Adicionar'),
+                      )
+                    : null,
+              ),
+              if (itens.isEmpty)
+                const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Text('Nenhum item lançado ainda.'))
+              else
+                for (final i in itens)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Cartao(
+                      padding: const EdgeInsets.all(12),
+                      onTap: osEditavel(status)
+                          ? () => _abrirItem(context, ref,
+                              item: i,
+                              mecanicoPadrao:
+                                  os.strN('mecanico_responsavel_id'))
+                          : null,
+                      child: Row(
+                        children: [
+                          Icon(i.str('tipo') == 'peca'
+                              ? Icons.inventory_2_outlined
+                              : Icons.build_outlined),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(i.str('descricao'),
+                                    style: texto.titleSmall),
+                                Text(
+                                  '${formatarQuantidade(i.decimal('quantidade'))} x ${formatarMoeda(i.inteiro('valor_unitario_centavos'))}'
+                                  '${i.inteiro('desconto_centavos') > 0 ? ' (desc. ${formatarMoeda(i.inteiro('desconto_centavos'))})' : ''}'
+                                  '${i.strN('mecanico_id') == null ? '' : ' · ${mecanicos[i.str('mecanico_id')]?.str('nome') ?? ''}'}',
+                                  style: texto.bodySmall?.copyWith(
+                                      color: esquema.onSurfaceVariant),
+                                ),
+                                if (i.flag('aguardando_peca'))
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 4),
+                                    child: Etiqueta('Sem estoque disponível',
+                                        tom: TomEtiqueta.alerta),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          Text(formatarMoeda(valorItem(i)),
+                              style: texto.titleSmall),
+                        ],
+                      ),
+                    ),
+                  ),
+              const TituloSecao('Totais'),
+              Cartao(
+                child: Column(
+                  children: [
+                    _Linha('Serviços', formatarMoeda(totais.servicos)),
+                    _Linha('Peças', formatarMoeda(totais.pecas)),
+                    if (totais.desconto > 0)
+                      _Linha('Desconto', '- ${formatarMoeda(totais.desconto)}'),
+                    const Divider(),
+                    _Linha('Total', formatarMoeda(totais.total), forte: true),
+                    if (_balcao) ...[
+                      _Linha('Recebido', formatarMoeda(recebido)),
+                      _Linha('Saldo', formatarMoeda(saldo < 0 ? 0 : saldo),
+                          forte: saldo > 0),
+                    ],
+                    if (_balcao && osEditavel(status))
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () => _desconto(context, ref, os),
+                          icon: const Icon(Icons.discount_outlined),
+                          label: const Text('Desconto'),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const TituloSecao('Laudo'),
+              _LaudoEditor(
+                  osId: osId,
+                  inicial: os.str('laudo'),
+                  editavel: !osEncerrada(status)),
+              if (_balcao) ...[
+                TituloSecao(
+                  'Recebimentos',
+                  acao: status != 'cancelada'
+                      ? TextButton.icon(
+                          onPressed: () => showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            showDragHandle: true,
+                            builder: (_) => RecebimentoOsSheet(
+                              perfil: perfil,
+                              osId: osId,
+                              sugestaoCentavos: saldo > 0 ? saldo : 0,
+                            ),
+                          ),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Registrar'),
+                        )
+                      : null,
+                ),
+                if (recebimentos.isEmpty)
+                  const Padding(
+                      padding: EdgeInsets.all(8),
+                      child: Text('Nenhum recebimento.'))
+                else
+                  for (final r in recebimentos)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.payments_outlined),
+                      title: Text(
+                          '${rotulosForma[r.str('forma')] ?? r.str('forma')} · ${formatarMoeda(r.inteiro('valor_centavos'))}'),
+                      subtitle: Text(formatarDataIso(
+                          r.strN('data_recebimento') ??
+                              r.strN('data_prevista'))),
+                      trailing: Etiqueta(
+                        rotulosStatusRecebimento[r.str('status')] ??
+                            r.str('status'),
+                        tom: r.str('status') == 'recebido'
+                            ? TomEtiqueta.sucesso
+                            : (r.str('status') == 'estornado'
+                                ? TomEtiqueta.erro
+                                : TomEtiqueta.alerta),
+                      ),
+                    ),
+              ],
+              if (_balcao) ...[
+                const TituloSecao('Enviar ao cliente'),
+                BotoesDocumento(
+                    documento: documento,
+                    telefoneCliente: cliente?.whatsapp ?? cliente?.telefone),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Linha extends StatelessWidget {
+  const _Linha(this.rotulo, this.valor, {this.forte = false});
+
+  final String rotulo;
+  final String valor;
+  final bool forte;
+
+  @override
+  Widget build(BuildContext context) {
+    final estilo = forte
+        ? Theme.of(context)
+            .textTheme
+            .titleMedium
+            ?.copyWith(fontWeight: FontWeight.w700)
+        : Theme.of(context).textTheme.bodyMedium;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [Text(rotulo, style: estilo), Text(valor, style: estilo)],
+      ),
+    );
+  }
+}
+
+class _LaudoEditor extends ConsumerStatefulWidget {
+  const _LaudoEditor(
+      {required this.osId, required this.inicial, required this.editavel});
+
+  final String osId;
+  final String inicial;
+  final bool editavel;
+
+  @override
+  ConsumerState<_LaudoEditor> createState() => _LaudoEditorState();
+}
+
+class _LaudoEditorState extends ConsumerState<_LaudoEditor> {
+  late final TextEditingController _controlador =
+      TextEditingController(text: widget.inicial);
+
+  @override
+  void dispose() {
+    _controlador.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        CampoTexto(
+          controlador: _controlador,
+          rotulo: 'Laudo do mecânico',
+          linhas: 4,
+          habilitado: widget.editavel,
+        ),
+        if (widget.editavel)
+          FilledButton.tonalIcon(
+            onPressed: () async {
+              await ref.read(armazemProvider).atualizar('ordens_servico',
+                  widget.osId, {'laudo': vazioParaNulo(_controlador.text)});
+              if (context.mounted) avisar(context, 'Laudo salvo');
+            },
+            icon: const Icon(Icons.save_outlined),
+            label: const Text('Salvar laudo'),
+          ),
+      ],
+    );
+  }
+}
+
+/// Adiciona ou edita um item (serviço ou peça) da OS.
+class ItemOsSheet extends ConsumerStatefulWidget {
+  const ItemOsSheet(
+      {super.key,
+      required this.perfil,
+      required this.osId,
+      this.item,
+      this.mecanicoPadraoId});
+
+  final Perfil perfil;
+  final String osId;
+  final Json? item;
+  final String? mecanicoPadraoId;
+
+  @override
+  ConsumerState<ItemOsSheet> createState() => _ItemOsSheetState();
+}
+
+class _ItemOsSheetState extends ConsumerState<ItemOsSheet> {
+  final _chave = GlobalKey<FormState>();
+  final _descricao = TextEditingController();
+  final _quantidade = TextEditingController(text: '1');
+  final _valor = TextEditingController();
+  final _desconto = TextEditingController();
+  String _tipo = 'servico';
+  String? _pecaId;
+  String? _mecanicoId;
+
+  bool get _novo => widget.item == null;
+  bool get _mostraDesconto => widget.perfil.funcao != Funcao.mecanico;
+
+  @override
+  void initState() {
+    super.initState();
+    final i = widget.item;
+    if (i != null) {
+      _tipo = i.str('tipo', 'servico');
+      _pecaId = i.strN('peca_id');
+      _mecanicoId = i.strN('mecanico_id');
+      _descricao.text = i.str('descricao');
+      _quantidade.text = formatarQuantidade(i.decimal('quantidade'));
+      _valor.text = formatarMoeda(i.inteiro('valor_unitario_centavos'))
+          .replaceFirst('R\$ ', '');
+      final d = i.inteiro('desconto_centavos');
+      _desconto.text = d == 0 ? '' : formatarMoeda(d).replaceFirst('R\$ ', '');
+    } else {
+      _mecanicoId = widget.mecanicoPadraoId;
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_descricao, _quantidade, _valor, _desconto]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _salvar() async {
+    if (!_chave.currentState!.validate()) return;
+    final armazem = ref.read(armazemProvider);
+    final dados = <String, dynamic>{
+      'tipo': _tipo,
+      'descricao': _descricao.text.trim(),
+      'peca_id': _tipo == 'peca' ? _pecaId : null,
+      'mecanico_id': _mecanicoId,
+      'quantidade': lerQuantidade(_quantidade.text) ?? 1,
+      'valor_unitario_centavos': lerMoeda(_valor.text) ?? 0,
+      'desconto_centavos':
+          _mostraDesconto ? (lerMoeda(_desconto.text) ?? 0) : 0,
+    };
+    if (_novo) {
+      await armazem.inserir('os_itens', {
+        'oficina_id': widget.perfil.oficinaId,
+        'os_id': widget.osId,
+        ...dados,
+      });
+    } else {
+      await armazem.atualizar('os_itens', widget.item!.str('id'), dados);
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _remover() async {
+    await ref.read(armazemProvider).excluir('os_itens', widget.item!.str('id'));
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pecas =
+        lerTabela(ref, 'pecas').where((p) => p.flag('ativo')).toList();
+    final mecanicos =
+        lerTabela(ref, 'mecanicos').where((m) => m.flag('ativo')).toList();
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: Form(
+          key: _chave,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(_novo ? 'Novo item' : 'Editar item',
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              if (_novo)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(
+                          value: 'servico',
+                          label: Text('Serviço'),
+                          icon: Icon(Icons.build_outlined)),
+                      ButtonSegment(
+                          value: 'peca',
+                          label: Text('Peça'),
+                          icon: Icon(Icons.inventory_2_outlined)),
+                    ],
+                    selected: {_tipo},
+                    onSelectionChanged: (s) => setState(() => _tipo = s.first),
+                  ),
+                ),
+              if (_tipo == 'peca')
+                CampoEscolha<String>(
+                  rotulo: 'Peça do estoque',
+                  icone: Icons.inventory_2_outlined,
+                  opcoes: [
+                    for (final p in pecas)
+                      Opcao<String>(
+                        p.str('id'),
+                        p.str('nome'),
+                        '${formatarMoeda(p.inteiro('preco_venda_centavos'))} · disp. ${formatarQuantidade(p.decimal('estoque_atual') - p.decimal('estoque_reservado'))}',
+                      ),
+                  ],
+                  valor: _pecaId,
+                  aoEscolher: (id) => setState(() {
+                    _pecaId = id;
+                    final p = pecas.firstWhere((p) => p.str('id') == id);
+                    _descricao.text = p.str('nome');
+                    _valor.text =
+                        formatarMoeda(p.inteiro('preco_venda_centavos'))
+                            .replaceFirst('R\$ ', '');
+                  }),
+                ),
+              CampoTexto(
+                  controlador: _descricao,
+                  rotulo: 'Descrição',
+                  obrigatorio: true),
+              CampoQuantidade(controlador: _quantidade, rotulo: 'Quantidade'),
+              CampoMoeda(
+                  controlador: _valor,
+                  rotulo: 'Valor unitário',
+                  obrigatorio: true),
+              if (_mostraDesconto)
+                CampoMoeda(controlador: _desconto, rotulo: 'Desconto no item'),
+              CampoEscolha<String>(
+                rotulo: 'Mecânico do item',
+                icone: Icons.badge_outlined,
+                opcoes: [
+                  for (final m in mecanicos)
+                    Opcao<String>(m.str('id'), m.str('nome'))
+                ],
+                valor: _mecanicoId,
+                aoEscolher: (v) => setState(() => _mecanicoId = v),
+                aoLimpar: () => setState(() => _mecanicoId = null),
+              ),
+              FilledButton(
+                  onPressed: _salvar, child: const Text('Salvar item')),
+              if (!_novo)
+                TextButton.icon(
+                  onPressed: _remover,
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Remover item'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Registra um recebimento da OS (já recebido ou a receber).
+class RecebimentoOsSheet extends ConsumerStatefulWidget {
+  const RecebimentoOsSheet(
+      {super.key,
+      required this.perfil,
+      required this.osId,
+      required this.sugestaoCentavos});
+
+  final Perfil perfil;
+  final String osId;
+  final int sugestaoCentavos;
+
+  @override
+  ConsumerState<RecebimentoOsSheet> createState() => _RecebimentoOsSheetState();
+}
+
+class _RecebimentoOsSheetState extends ConsumerState<RecebimentoOsSheet> {
+  final _chave = GlobalKey<FormState>();
+  late final TextEditingController _valor = TextEditingController(
+    text: widget.sugestaoCentavos > 0
+        ? formatarMoeda(widget.sugestaoCentavos).replaceFirst('R\$ ', '')
+        : '',
+  );
+  final _taxa = TextEditingController();
+  final _parcelas = TextEditingController(text: '1');
+  String _forma = 'pix';
+  bool _jaRecebido = true;
+
+  @override
+  void dispose() {
+    for (final c in [_valor, _taxa, _parcelas]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _salvar() async {
+    if (!_chave.currentState!.validate()) return;
+    final valor = lerMoeda(_valor.text) ?? 0;
+    if (valor <= 0) {
+      avisar(context, 'Informe um valor maior que zero.');
+      return;
+    }
+    final recebido = _jaRecebido && _forma != 'fiado';
+    await ref.read(armazemProvider).inserir('recebimentos', {
+      'oficina_id': widget.perfil.oficinaId,
+      'os_id': widget.osId,
+      'forma': _forma,
+      'valor_centavos': valor,
+      'taxa_centavos': lerMoeda(_taxa.text) ?? 0,
+      'parcelas': int.tryParse(_parcelas.text.trim()) ?? 1,
+      'status': recebido ? 'recebido' : 'pendente',
+    });
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cartao = _forma == 'credito' || _forma == 'debito';
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: Form(
+          key: _chave,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Registrar recebimento',
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              CampoEscolha<String>(
+                rotulo: 'Forma de pagamento',
+                icone: Icons.payments_outlined,
+                obrigatorio: true,
+                opcoes: [
+                  for (final f in formasPagamento) Opcao(f, rotulosForma[f]!)
+                ],
+                valor: _forma,
+                aoEscolher: (v) => setState(() {
+                  _forma = v;
+                  if (v == 'fiado' || v == 'boleto') _jaRecebido = false;
+                }),
+              ),
+              CampoMoeda(
+                  controlador: _valor, rotulo: 'Valor', obrigatorio: true),
+              if (cartao)
+                CampoMoeda(
+                    controlador: _taxa,
+                    rotulo: 'Taxa da maquininha (opcional)'),
+              if (_forma == 'credito')
+                CampoTexto(
+                    controlador: _parcelas,
+                    rotulo: 'Parcelas',
+                    teclado: TextInputType.number),
+              if (_forma != 'fiado')
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Já recebido'),
+                  value: _jaRecebido,
+                  onChanged: (v) => setState(() => _jaRecebido = v),
+                ),
+              FilledButton(
+                  onPressed: _salvar, child: const Text('Salvar recebimento')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

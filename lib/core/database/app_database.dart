@@ -1,0 +1,155 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+
+import '../util/json.dart';
+
+part 'app_database.g.dart';
+
+/// Cópia local dos clientes (primeira entidade sincronizada, com tabela própria).
+/// Datas vêm do servidor: created_at/updated_at nunca são enviados pelo app.
+@DataClassName('Cliente')
+class Clientes extends Table {
+  TextColumn get id => text()();
+  TextColumn get oficinaId => text()();
+  TextColumn get nome => text()();
+  TextColumn get telefone => text().nullable()();
+  TextColumn get whatsapp => text().nullable()();
+  TextColumn get documento => text().nullable()();
+  TextColumn get email => text().nullable()();
+  TextColumn get endereco => text().nullable()();
+  TextColumn get observacoes => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().nullable()();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+  DateTimeColumn get deletedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Armazém genérico para as demais tabelas do servidor (veículos, OS, peças,
+/// vendas, financeiro...). Cada linha guarda o registro inteiro como JSON; as
+/// telas filtram e cruzam os dados em memória (volumes de uma oficina).
+@DataClassName('RegistroLocal')
+class Registros extends Table {
+  TextColumn get tabela => text()();
+  TextColumn get id => text()();
+  TextColumn get dados => text()();
+  BoolColumn get apagado => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {tabela, id};
+}
+
+/// Fila de saída (outbox): toda escrita local vira uma operação aqui e é
+/// enviada ao servidor na ordem em que foi feita.
+@DataClassName('ItemOutbox')
+class SyncOutbox extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get tabela => text()();
+  TextColumn get registroId => text()();
+
+  /// 'insert' ou 'update'
+  TextColumn get operacao => text()();
+
+  /// JSON com os campos a enviar
+  TextColumn get payload => text()();
+
+  /// 'pendente' ou 'erro' (erro de regra de negócio/permissão: não trava a fila)
+  TextColumn get status => text().withDefault(const Constant('pendente'))();
+  TextColumn get erro => text().nullable()();
+  DateTimeColumn get criadoEm => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// Guarda o cursor de cada tabela (maior updated_at já recebido) e o cache do perfil.
+@DataClassName('EstadoSync')
+class SyncEstado extends Table {
+  TextColumn get chave => text()();
+  TextColumn get valor => text()();
+
+  @override
+  Set<Column> get primaryKey => {chave};
+}
+
+@DriftDatabase(tables: [Clientes, Registros, SyncOutbox, SyncEstado])
+class AppDatabase extends _$AppDatabase {
+  AppDatabase() : super(driftDatabase(name: 'sysmec'));
+
+  AppDatabase.forTesting(super.e);
+
+  @override
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) => m.createAll(),
+        onUpgrade: (m, de, para) async {
+          if (de < 2) await m.createTable(registros);
+        },
+      );
+
+  // --- armazém genérico -----------------------------------------------------
+
+  Stream<List<Json>> observarRegistros(String tabela) {
+    final consulta = select(registros)
+      ..where((r) => r.tabela.equals(tabela) & r.apagado.equals(false));
+    return consulta.watch().map(
+          (linhas) => [for (final l in linhas) jsonDecode(l.dados) as Json],
+        );
+  }
+
+  Future<Json?> obterRegistro(String tabela, String id) async {
+    final linha = await (select(registros)
+          ..where((r) => r.tabela.equals(tabela) & r.id.equals(id)))
+        .getSingleOrNull();
+    return linha == null ? null : jsonDecode(linha.dados) as Json;
+  }
+
+  Future<void> gravarRegistro(String tabela, Json dados) {
+    return into(registros).insertOnConflictUpdate(
+      RegistrosCompanion.insert(
+        tabela: tabela,
+        id: dados['id'] as String,
+        dados: jsonEncode(dados),
+        apagado: Value(dados['deleted_at'] != null),
+      ),
+    );
+  }
+
+  // --- fila de saída ------------------------------------------------------------
+
+  Future<void> descartarOutbox(int id) =>
+      (delete(syncOutbox)..where((o) => o.id.equals(id))).go();
+
+  Future<void> reenviarOutbox(int id) =>
+      (update(syncOutbox)..where((o) => o.id.equals(id))).write(
+        const SyncOutboxCompanion(status: Value('pendente'), erro: Value(null)),
+      );
+
+  // --- perfil e limpeza ---------------------------------------------------------
+
+  /// Cache do perfil do usuário (função e oficina), para abrir o app sem internet.
+  Future<void> salvarPerfilCache(String json) =>
+      into(syncEstado).insertOnConflictUpdate(
+          SyncEstadoCompanion.insert(chave: 'perfil', valor: json));
+
+  Future<String?> lerPerfilCache() async {
+    final linha = await (select(syncEstado)
+          ..where((e) => e.chave.equals('perfil')))
+        .getSingleOrNull();
+    return linha?.valor;
+  }
+
+  Future<void> removerPerfilCache() =>
+      (delete(syncEstado)..where((e) => e.chave.equals('perfil'))).go();
+
+  /// Apaga tudo ao sair da conta: o aparelho não pode guardar dados de outra oficina.
+  Future<void> limparTudo() async {
+    await transaction(() async {
+      for (final tabela in allTables) {
+        await delete(tabela).go();
+      }
+    });
+  }
+}

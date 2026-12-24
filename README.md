@@ -1,0 +1,157 @@
+# SysMec · app Flutter (esqueleto inicial)
+
+Aplicativo único para celular e desktop, offline-first, que fala com o projeto
+**SysMec SP** do Supabase (região São Paulo). Esta primeira versão entrega:
+
+- **Login** (e-mail e senha) e **primeiro acesso**: criar a oficina (vira admin) ou
+  entrar com convite (código ou token do link).
+- **Perfil por função** (admin, atendente, mecânico): a tela inicial mostra só os
+  módulos que a função pode usar. O perfil fica guardado no aparelho, então o app
+  abre sem internet.
+- **Banco local (Drift/SQLite)** com fila de saída (outbox).
+- **Motor de sincronização**: envia a fila em ordem, recebe mudanças por cursor
+  (`updated_at`) e roda ao abrir, ao voltar a conexão, a cada minuto e após cada gravação.
+- **Primeira entidade sincronizada: Clientes** (lista, busca, cadastro, edição e
+  exclusão lógica).
+
+## Módulos
+
+Todos funcionam offline (leem do banco local e gravam numa fila que sincroniza depois),
+**exceto** as ações marcadas como "online", que são feitas direto no servidor.
+
+| Módulo | Quem usa | O que faz |
+|---|---|---|
+| Clientes | todos (mecânico só cadastra) | lista, busca, cadastro, edição, exclusão lógica |
+| Veículos | todos (mecânico só cadastra) | carro, moto, bicicleta e elétrico; cliente, placa ou quadro, medidor |
+| Ordens de serviço | todos (mecânico vê as suas) | abrir, lançar serviços e peças, desconto, laudo, andamento por função, recebimentos, orçamento em PDF ou WhatsApp |
+| Peças e estoque | todos (mecânico só consulta) | cadastro, saldo disponível, estoque baixo, ajuste de estoque, fornecedores; **registrar compra (admin, online)** |
+| Vendas de balcão | admin e atendente | carrinho, cliente opcional, desconto, pagamento dividido, comprovante (imprimir, PDF, WhatsApp), cancelamento e devolução |
+| Recebimentos | admin e atendente | contas a receber (fiado, boleto), baixa e estorno (admin) |
+| Financeiro e caixa | admin | fluxo de caixa por período, contas a pagar, fechamento do dia |
+| Comissões | todos (cada um vê as suas) | totais por situação; admin **aprova e fecha período (online)** |
+| Mecânicos e usuários | admin | mecânicos com regra de comissão, função e situação dos usuários, **convites (online)** |
+| Parâmetros | admin | regras da oficina e dados que saem nos comprovantes; **alterar parâmetros é online** |
+
+O ícone de nuvem na barra mostra o estado da sincronização. Tocando nele abre o painel com
+o que o servidor **rejeitou e o motivo** (por exemplo, estoque insuficiente ou desconto acima
+do limite), com as opções de tentar de novo ou descartar.
+
+## Layout
+
+- **Tela inicial:** saudação por horário, cartão de destaque com o estado da sincronização,
+  indicadores (clientes e alterações a enviar), grade de módulos com ícones arredondados
+  (os ainda não prontos aparecem esmaecidos com "Em breve") e botão principal "Novo cliente".
+- **Celular (menos de 840 px):** menu em gaveta (botão no canto superior esquerdo) com
+  perfil, módulos, itens "Em breve" e "Sair", mais barra de navegação inferior
+  (Início, Clientes e "Menu", que abre a gaveta).
+- **Desktop e tablet (840 px ou mais):** menu lateral que o usuário **recolhe e expande**
+  pelo botão no topo do menu (modo só com ícones ou com rótulos).
+- **Tema:** azul como cor principal e laranja como destaque, claro e escuro automáticos.
+  O estilo dos cartões e campos fica em `lib/app/tema.dart` e `lib/core/ui/cartao.dart`.
+
+> **Importante:** este código foi escrito e checado quanto à sintaxe, mas **não foi
+> compilado nem executado**, porque o ambiente onde foi gerado não tem o Flutter.
+> Espere pequenos ajustes de versão de pacotes na primeira compilação.
+
+## Como rodar
+
+Requisitos: Flutter 3.24 ou superior.
+
+```bash
+cd sysmec_app
+
+# 1) gera as pastas de plataforma (android, ios, windows...) sem tocar em lib/ e pubspec.yaml
+flutter create --org br.com.wsys --project-name sysmec --platforms=android,ios,windows,macos,linux .
+rm -f test/widget_test.dart          # teste de exemplo criado pelo flutter create
+
+# 2) dependências e código gerado do Drift
+flutter pub get
+dart run build_runner build --delete-conflicting-outputs
+
+# 3) testes (usam SQLite em memória) e verificação da lógica pura
+flutter test
+dart tool/verificar_logica.dart
+
+# 4) rodar apontando para o Supabase (env.json já traz a URL e a chave pública)
+flutter run --dart-define-from-file=env.json
+```
+
+### Ajustes de plataforma
+
+- **Android (release):** adicione no `android/app/src/main/AndroidManifest.xml`
+  `<uses-permission android:name="android.permission.INTERNET"/>`.
+- **macOS:** habilite `com.apple.security.network.client` nos arquivos `.entitlements`.
+- **Android (WhatsApp e impressão):** para abrir o WhatsApp, inclua no `AndroidManifest.xml`, dentro de
+  `<manifest>`, o bloco `<queries><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent></queries>`.
+- **Windows e Linux:** confira na documentação do Drift o requisito da biblioteca SQLite
+  para desktop.
+
+## Configuração no painel do Supabase
+
+Em **Authentication → Providers → Email**:
+
+- Durante os testes, desligue "Confirm email" para entrar logo após criar a conta.
+- Antes de convidar usuários de verdade, configure um **SMTP próprio** e ligue a
+  confirmação de e-mail de novo.
+
+A chave em `env.json` é a **publishable** (pública por desenho): quem protege os dados
+são as regras de acesso (RLS) do banco. **Nunca** coloque a chave `service_role` no app.
+
+## Estrutura
+
+```
+lib/
+├─ main.dart                      inicializa o Supabase e o Riverpod
+├─ app/                           MaterialApp (app.dart) e tema (tema.dart)
+├─ core/
+│  ├─ config/env.dart             URL e chave via --dart-define
+│  ├─ providers.dart              cliente Supabase e banco local
+│  ├─ database/app_database.dart  tabelas Drift: clientes, fila de envio, cursores
+│  ├─ sync/                       motor de sincronização, providers e ícone de status
+│  └─ ui/cartao.dart              cartão padrão do app
+└─ features/
+   ├─ auth/                       login, onboarding, perfil, sair
+   ├─ home/                       menu (gaveta, barra inferior, menu recolhível), tela inicial e módulos
+   └─ clientes/                   repositório, lista e formulário
+test/clientes_repository_test.dart
+```
+
+## Como a sincronização funciona (contrato com o banco)
+
+1. **Toda gravação** vai para o SQLite e, na mesma transação, para a fila de saída.
+2. **Envio:** `INSERT` com "ignorar duplicados" e `UPDATE` só com os campos alterados,
+   sempre na ordem da fila. Erro de rede interrompe a rodada e tenta de novo depois.
+   Erro de regra ou permissão marca a operação como `erro` (sem travar o resto) e
+   aparece no ícone de nuvem.
+3. **Recebimento:** busca `updated_at > cursor` (com margem de 2 minutos no início de
+   cada rodada), em páginas de 500. Registros apagados chegam com `deleted_at`.
+4. Registros com alteração local pendente **não são sobrescritos** pelo servidor.
+5. **Nunca enviados:** `created_at`, `updated_at`, `numero`, saldos de estoque, totais e
+   colunas geradas (o servidor define ou ignora).
+6. Ao **sair da conta**, o banco local é apagado (avisa antes se houver alterações não
+   enviadas).
+
+## Limitações conhecidas
+
+- **Nada disto foi compilado nem executado** (o ambiente de geração não tem Flutter). Foram
+  verificados: a sintaxe dos 53 arquivos Dart, a lógica pura (`dart tool/verificar_logica.dart`,
+  49 verificações) e a consistência dos imports. Espere ajustes de versão de pacotes e pequenos
+  erros de compilação na primeira rodada.
+- O saldo de estoque **não é reduzido localmente** ao vender offline: ele só muda depois que o
+  servidor processa a venda. Duas vendas offline da última peça: a segunda é rejeitada e aparece
+  no painel de pendências.
+- Se uma operação for rejeitada (`erro`), as seguintes do mesmo registro continuam na fila e
+  podem falhar em cascata; use o painel para reenviar ou descartar na ordem.
+- Atributos específicos do veículo (cilindrada, aro, bateria) sincronizam, mas ainda não têm tela.
+- Convite por **link** (deep link) ainda não está ligado: o usuário cola o código ou o token.
+- Usuário desativado: o banco aceita o envio das pendências por 8 dias, mas o app ainda não chama
+  essa função.
+- Assinaturas e planos (migração 009 do banco) ainda não têm tela no app.
+- Comprovante em PDF A4; impressão térmica de 58 ou 80 mm ainda não foi ajustada.
+
+## Próximos passos sugeridos
+
+1. Rodar, corrigir o que o compilador apontar e testar o fluxo completo: cliente, veículo, OS,
+   peça, venda, recebimento e comissão.
+2. Tela de plano e assinatura (depois de aplicar a migração 009 e publicar as funções de cobrança).
+3. Convite por link, tela dos atributos do veículo e impressão térmica.

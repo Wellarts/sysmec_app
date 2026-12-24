@@ -1,0 +1,177 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/data/armazem.dart';
+import '../../core/data/consultas.dart';
+import '../../core/ui/campos.dart';
+import '../../core/ui/cartao.dart';
+import '../../core/util/calculos.dart';
+import '../../core/util/formatos.dart';
+import '../../core/util/json.dart';
+import '../auth/perfil.dart';
+import '../vendas/vendas_page.dart';
+
+/// Contas a receber e recebidos de OS e vendas.
+class RecebimentosPage extends ConsumerStatefulWidget {
+  const RecebimentosPage({super.key, required this.perfil});
+
+  final Perfil perfil;
+
+  @override
+  ConsumerState<RecebimentosPage> createState() => _RecebimentosPageState();
+}
+
+class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
+  String _status = 'pendente';
+
+  Future<void> _baixar(Json r) {
+    return ref.read(armazemProvider).atualizar('recebimentos', r.str('id'), {
+      'status': 'recebido',
+      'data_recebimento': dataSql(DateTime.now()),
+    });
+  }
+
+  Future<void> _estornar(Json r) async {
+    final ok = await confirmar(context,
+        titulo: 'Estornar recebimento?',
+        mensagem:
+            'A entrada no caixa será estornada e as comissões relacionadas serão revertidas.',
+        confirmacao: 'Estornar');
+    if (!ok) return;
+    await ref
+        .read(armazemProvider)
+        .atualizar('recebimentos', r.str('id'), {'status': 'estornado'});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final todos = lerTabela(ref, 'recebimentos');
+    final ordens = porId(lerTabela(ref, 'ordens_servico'));
+    final vendas = porId(lerTabela(ref, 'vendas'));
+    final clientes = lerClientes(ref);
+    final esquema = Theme.of(context).colorScheme;
+    final texto = Theme.of(context).textTheme;
+    final admin = widget.perfil.funcao == Funcao.admin;
+
+    final lista = todos.where((r) => r.str('status') == _status).toList()
+      ..sort((a, b) =>
+          (b.strN('data_prevista') ?? b.strN('data_recebimento') ?? '')
+              .compareTo(
+                  a.strN('data_prevista') ?? a.strN('data_recebimento') ?? ''));
+    final somaLista =
+        lista.fold<int>(0, (s, r) => s + r.inteiro('valor_centavos'));
+
+    String origem(Json r) {
+      final os = ordens[r.strN('os_id') ?? ''];
+      if (os != null) {
+        return 'OS ${os.strN('numero') == null ? 'nova' : '#${os.str('numero')}'}';
+      }
+      final v = vendas[r.strN('venda_id') ?? ''];
+      return v == null ? 'Venda' : 'Venda ${identificadorVenda(v)}';
+    }
+
+    String? nomeCliente(Json r) {
+      final os = ordens[r.strN('os_id') ?? ''];
+      final v = vendas[r.strN('venda_id') ?? ''];
+      final id = os?.strN('cliente_id') ?? v?.strN('cliente_id');
+      return id == null ? null : clientes[id]?.nome;
+    }
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'pendente', label: Text('A receber')),
+                  ButtonSegment(value: 'recebido', label: Text('Recebidos')),
+                  ButtonSegment(value: 'estornado', label: Text('Estornados')),
+                ],
+                selected: {_status},
+                onSelectionChanged: (s) => setState(() => _status = s.first),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                    '${lista.length} registro(s) · ${formatarMoeda(somaLista)}',
+                    style: texto.titleSmall),
+              ),
+            ),
+            Expanded(
+              child: lista.isEmpty
+                  ? const EstadoVazio(
+                      mensagem: 'Nada por aqui', icone: Icons.payments_outlined)
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                      itemCount: lista.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) {
+                        final r = lista[i];
+                        return Cartao(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                        '${origem(r)} · ${nomeCliente(r) ?? 'Consumidor'}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: texto.titleSmall),
+                                  ),
+                                  Text(
+                                      formatarMoeda(
+                                          r.inteiro('valor_centavos')),
+                                      style: texto.titleSmall),
+                                ],
+                              ),
+                              Text(
+                                '${rotulosForma[r.str('forma')] ?? r.str('forma')} · '
+                                '${formatarDataIso(r.strN('data_recebimento') ?? r.strN('data_prevista'))}',
+                                style: texto.bodySmall
+                                    ?.copyWith(color: esquema.onSurfaceVariant),
+                              ),
+                              if (r.str('status') == 'pendente' ||
+                                  (admin && r.str('status') == 'recebido'))
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      if (r.str('status') == 'pendente')
+                                        FilledButton.tonalIcon(
+                                          onPressed: () => _baixar(r),
+                                          icon: const Icon(Icons.check),
+                                          label: const Text(
+                                              'Marcar como recebido'),
+                                        ),
+                                      if (admin &&
+                                          r.str('status') == 'recebido')
+                                        OutlinedButton.icon(
+                                          onPressed: () => _estornar(r),
+                                          icon: const Icon(Icons.undo),
+                                          label: const Text('Estornar'),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

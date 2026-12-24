@@ -1,0 +1,378 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../app/tema.dart';
+import '../../core/data/armazem.dart';
+import '../../core/providers.dart';
+import '../../core/sync/sync_providers.dart';
+import '../../core/ui/campos.dart';
+import '../../core/ui/cartao.dart';
+import '../../core/ui/selecionar.dart';
+import '../../core/util/calculos.dart';
+import '../../core/util/formatos.dart';
+import '../../core/util/json.dart';
+import '../auth/perfil.dart';
+import '../vendas/vendas_page.dart';
+
+/// Comissões. Admin aprova e fecha períodos; mecânico e vendedor veem só as próprias.
+class ComissoesPage extends ConsumerStatefulWidget {
+  const ComissoesPage({super.key, required this.perfil});
+
+  final Perfil perfil;
+
+  @override
+  ConsumerState<ComissoesPage> createState() => _ComissoesPageState();
+}
+
+class _ComissoesPageState extends ConsumerState<ComissoesPage> {
+  String _status = 'pendente';
+  final _selecionadas = <String>{};
+  bool _ocupado = false;
+
+  bool get _admin => widget.perfil.funcao == Funcao.admin;
+
+  Future<void> _rpc(
+      String nome, Map<String, dynamic> params, String sucesso) async {
+    setState(() => _ocupado = true);
+    try {
+      await ref.read(supabaseProvider).rpc(nome, params: params);
+      ref.read(syncEngineProvider).sincronizar();
+      if (mounted) avisar(context, sucesso);
+    } on PostgrestException catch (e) {
+      if (mounted) avisar(context, e.message);
+    } catch (_) {
+      if (mounted) {
+        avisar(context, 'Sem conexão: esta ação precisa de internet.');
+      }
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<void> _aprovar() async {
+    final ids = _selecionadas.toList();
+    await _rpc('aprovar_comissoes', {'p_ids': ids},
+        '${ids.length} comissão(ões) aprovada(s).');
+    if (mounted) setState(_selecionadas.clear);
+  }
+
+  Future<void> _fechar(List<Json> comissoes, Map<String, Json> mecanicos,
+      Map<String, Json> usuarios) async {
+    final prontas = comissoes.where((c) =>
+        c.str('status') == 'aprovada' && c.strN('fechamento_id') == null);
+    final beneficiarios = <String, String>{};
+    for (final c in prontas) {
+      final m = c.strN('beneficiario_mecanico_id');
+      final u = c.strN('beneficiario_usuario_id');
+      if (m != null) {
+        beneficiarios['m:$m'] = mecanicos[m]?.str('nome') ?? 'Mecânico';
+      }
+      if (u != null) {
+        beneficiarios['u:$u'] = usuarios[u]?.str('nome') ?? 'Usuário';
+      }
+    }
+    if (beneficiarios.isEmpty) {
+      avisar(context, 'Não há comissões aprovadas para fechar.');
+      return;
+    }
+    final contas = lerTabela(ref, 'contas_financeiras')
+        .where((c) => c.flag('ativa'))
+        .toList();
+    final r = await showDialog<_ParamsFechamento>(
+      context: context,
+      builder: (_) =>
+          _FecharDialog(beneficiarios: beneficiarios, contas: contas),
+    );
+    if (r == null) return;
+    await _rpc(
+      'fechar_comissoes',
+      {
+        'p_mecanico': r.mecanico,
+        'p_usuario': r.usuario,
+        'p_inicio': dataSql(r.inicio),
+        'p_fim': dataSql(r.fim),
+        'p_conta': r.conta,
+      },
+      'Período fechado e pagamento lançado.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final todas = lerTabela(ref, 'comissoes');
+    final mecanicos = porId(lerTabela(ref, 'mecanicos'));
+    final usuarios = porId(lerTabela(ref, 'usuarios'));
+    final ordens = porId(lerTabela(ref, 'ordens_servico'));
+    final vendas = porId(lerTabela(ref, 'vendas'));
+    final esquema = Theme.of(context).colorScheme;
+    final texto = Theme.of(context).textTheme;
+
+    int soma(String status) => todas
+        .where((c) => c.str('status') == status)
+        .fold<int>(0, (s, c) => s + c.inteiro('valor_centavos'));
+
+    final lista = todas.where((c) => c.str('status') == _status).toList()
+      ..sort((a, b) => b.str('competencia').compareTo(a.str('competencia')));
+
+    String beneficiario(Json c) {
+      final m = c.strN('beneficiario_mecanico_id');
+      if (m != null) return mecanicos[m]?.str('nome') ?? 'Mecânico';
+      return usuarios[c.strN('beneficiario_usuario_id') ?? '']?.str('nome') ??
+          'Usuário';
+    }
+
+    String origem(Json c) {
+      final os = ordens[c.strN('os_id') ?? ''];
+      if (os != null) {
+        return 'OS ${os.strN('numero') == null ? 'nova' : '#${os.str('numero')}'}';
+      }
+      final v = vendas[c.strN('venda_id') ?? ''];
+      return v == null ? 'Venda' : 'Venda ${identificadorVenda(v)}';
+    }
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Row(
+                children: [
+                  for (final s in rotulosStatusComissao.keys) ...[
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => setState(() {
+                          _status = s;
+                          _selecionadas.clear();
+                        }),
+                        child: Cartao(
+                          cor: _status == s ? esquema.primaryContainer : null,
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(rotulosStatusComissao[s]!,
+                                  style: texto.bodySmall),
+                              const SizedBox(height: 4),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(formatarMoeda(soma(s)),
+                                    style: texto.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w700)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (s != 'paga') const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+            ),
+            if (_admin)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (_status == 'pendente')
+                      FilledButton.tonalIcon(
+                        onPressed: (_ocupado || _selecionadas.isEmpty)
+                            ? null
+                            : _aprovar,
+                        icon: const Icon(Icons.check),
+                        label: Text(
+                            'Aprovar selecionadas (${_selecionadas.length})'),
+                      ),
+                    if (_status == 'aprovada')
+                      FilledButton.tonalIcon(
+                        onPressed: _ocupado
+                            ? null
+                            : () => _fechar(todas, mecanicos, usuarios),
+                        icon: const Icon(Icons.lock_clock_outlined),
+                        label: const Text('Fechar período e pagar'),
+                      ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: lista.isEmpty
+                  ? const EstadoVazio(
+                      mensagem: 'Nenhuma comissão', icone: Icons.percent)
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                      itemCount: lista.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) {
+                        final c = lista[i];
+                        final id = c.str('id');
+                        final valor = c.inteiro('valor_centavos');
+                        final selecionavel =
+                            _admin && c.str('status') == 'pendente';
+                        return Cartao(
+                          padding: const EdgeInsets.all(12),
+                          onTap: selecionavel
+                              ? () => setState(() {
+                                    if (!_selecionadas.add(id)) {
+                                      _selecionadas.remove(id);
+                                    }
+                                  })
+                              : null,
+                          child: Row(
+                            children: [
+                              if (selecionavel)
+                                Checkbox(
+                                  value: _selecionadas.contains(id),
+                                  onChanged: (v) => setState(() {
+                                    if (v == true) {
+                                      _selecionadas.add(id);
+                                    } else {
+                                      _selecionadas.remove(id);
+                                    }
+                                  }),
+                                ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(beneficiario(c),
+                                        style: texto.titleSmall),
+                                    Text(
+                                      '${origem(c)} · ${formatarDataIso(c.strN('competencia'))}'
+                                      '${c.str('tipo_registro') == 'estorno' ? ' · estorno' : ''}',
+                                      style: texto.bodySmall?.copyWith(
+                                          color: esquema.onSurfaceVariant),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(formatarMoeda(valor),
+                                  style: texto.titleSmall?.copyWith(
+                                      color: valor < 0 ? esquema.error : null)),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ParamsFechamento {
+  const _ParamsFechamento(
+      this.mecanico, this.usuario, this.inicio, this.fim, this.conta);
+
+  final String? mecanico;
+  final String? usuario;
+  final DateTime inicio;
+  final DateTime fim;
+  final String? conta;
+}
+
+class _FecharDialog extends StatefulWidget {
+  const _FecharDialog({required this.beneficiarios, required this.contas});
+
+  final Map<String, String> beneficiarios;
+  final List<Json> contas;
+
+  @override
+  State<_FecharDialog> createState() => _FecharDialogState();
+}
+
+class _FecharDialogState extends State<_FecharDialog> {
+  String? _beneficiario;
+  String? _conta;
+  late DateTime _inicio =
+      DateTime(DateTime.now().year, DateTime.now().month, 1);
+  DateTime _fim = DateTime.now();
+
+  Future<void> _data(bool inicio) async {
+    final hoje = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      initialDate: inicio ? _inicio : _fim,
+      firstDate: DateTime(hoje.year - 2),
+      lastDate: DateTime(hoje.year + 1),
+    );
+    if (d == null) return;
+    setState(() => inicio ? _inicio = d : _fim = d);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Fechar período'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CampoEscolha<String>(
+              rotulo: 'Beneficiário',
+              icone: Icons.person_outline,
+              opcoes: [
+                for (final e in widget.beneficiarios.entries)
+                  Opcao(e.key, e.value)
+              ],
+              valor: _beneficiario,
+              aoEscolher: (v) => setState(() => _beneficiario = v),
+            ),
+            InkWell(
+              onTap: () => _data(true),
+              child: InputDecorator(
+                decoration: decoracaoCampo(context, 'De', icone: Icons.event),
+                child: Text(formatarData(_inicio)),
+              ),
+            ),
+            const SizedBox(height: 12),
+            InkWell(
+              onTap: () => _data(false),
+              child: InputDecorator(
+                decoration: decoracaoCampo(context, 'Até', icone: Icons.event),
+                child: Text(formatarData(_fim)),
+              ),
+            ),
+            const SizedBox(height: 12),
+            CampoEscolha<String>(
+              rotulo: 'Conta de saída (opcional)',
+              opcoes: [
+                for (final c in widget.contas)
+                  Opcao<String>(c.str('id'), c.str('nome'))
+              ],
+              valor: _conta,
+              aoEscolher: (v) => setState(() => _conta = v),
+              aoLimpar: () => setState(() => _conta = null),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar')),
+        FilledButton(
+          onPressed: _beneficiario == null
+              ? null
+              : () {
+                  final eMecanico = _beneficiario!.startsWith('m:');
+                  final id = _beneficiario!.substring(2);
+                  Navigator.pop(
+                    context,
+                    _ParamsFechamento(eMecanico ? id : null,
+                        eMecanico ? null : id, _inicio, _fim, _conta),
+                  );
+                },
+          child: const Text('Fechar e pagar'),
+        ),
+      ],
+    );
+  }
+}
