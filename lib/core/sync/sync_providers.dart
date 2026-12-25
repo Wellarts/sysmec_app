@@ -1,8 +1,9 @@
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../database/app_database.dart';
+
 import '../../features/auth/auth_providers.dart';
 import '../../features/auth/perfil.dart';
+import '../database/app_database.dart';
 import '../providers.dart';
 import 'sync_engine.dart';
 
@@ -30,6 +31,8 @@ const _balcao = [
 const _gestao = [
   'contas_financeiras',
   'pagamentos',
+  'categorias_despesa',
+  'movimentos_estoque',
   'lancamentos',
   'fechamentos_caixa',
   'fechamentos_comissao',

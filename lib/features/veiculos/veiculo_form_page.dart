@@ -7,7 +7,9 @@ import '../../core/ui/campos.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
+import '../../core/util/listas_veiculo.dart';
 import '../auth/perfil.dart';
+import '../clientes/cliente_form_page.dart';
 import 'veiculos_page.dart';
 
 /// Cadastro e edição de veículo. Devolve o id ao fechar (usado pela abertura de OS).
@@ -25,14 +27,16 @@ class VeiculoFormPage extends ConsumerStatefulWidget {
 
 class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
   final _chave = GlobalKey<FormState>();
-  final _marca = TextEditingController();
+  final _marcaOutra = TextEditingController();
+  final _corOutra = TextEditingController();
   final _modelo = TextEditingController();
   final _ano = TextEditingController();
   final _identificador = TextEditingController();
-  final _cor = TextEditingController();
   final _medidor = TextEditingController();
   final _observacoes = TextEditingController();
   String? _clienteId;
+  String? _marcaSel;
+  String? _corSel;
   String _tipo = 'carro';
   String _unidade = 'km';
   bool _carregando = true;
@@ -55,11 +59,30 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
         _clienteId = v.strN('cliente_id');
         _tipo = v.str('tipo', 'carro');
         _unidade = v.str('unidade_medidor', 'km');
-        _marca.text = v.str('marca');
+        final marca = v.str('marca').trim();
+        if (marca.isNotEmpty) {
+          if (marcasDoTipo(_tipo).contains(marca) && marca != marcaOutros) {
+            _marcaSel = marca;
+          } else {
+            _marcaSel = marcaOutros;
+            _marcaOutra.text = marca == marcaOutros ? '' : marca;
+          }
+        }
         _modelo.text = v.str('modelo');
         _ano.text = v.strN('ano') ?? '';
         _identificador.text = v.str('identificador');
-        _cor.text = v.str('cor');
+        final cor = v.str('cor').trim();
+        if (cor.isNotEmpty) {
+          final igual = coresVeiculo
+              .where((c) => c != corOutra && c.toLowerCase() == cor.toLowerCase())
+              .firstOrNull;
+          if (igual != null) {
+            _corSel = igual;
+          } else {
+            _corSel = corOutra;
+            _corOutra.text = cor == corOutra ? '' : cor;
+          }
+        }
         _medidor.text = v.strN('medidor_atual') == null
             ? ''
             : formatarQuantidade(v.decimal('medidor_atual'));
@@ -72,11 +95,11 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
   @override
   void dispose() {
     for (final c in [
-      _marca,
+      _marcaOutra,
       _modelo,
       _ano,
       _identificador,
-      _cor,
+      _corOutra,
       _medidor,
       _observacoes
     ]) {
@@ -91,11 +114,17 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
     final dados = <String, dynamic>{
       'cliente_id': _clienteId,
       'tipo': _tipo,
-      'marca': vazioParaNulo(_marca.text),
+      'marca': _marcaSel == null
+          ? null
+          : (_marcaSel == marcaOutros
+              ? vazioParaNulo(_marcaOutra.text)
+              : _marcaSel),
       'modelo': vazioParaNulo(_modelo.text),
       'ano': int.tryParse(_ano.text.trim()),
       'identificador': vazioParaNulo(_identificador.text),
-      'cor': vazioParaNulo(_cor.text),
+      'cor': _corSel == null
+          ? null
+          : (_corSel == corOutra ? vazioParaNulo(_corOutra.text) : _corSel),
       'medidor_atual': lerNumeroComSinal(_medidor.text),
       'unidade_medidor': _unidade,
       'observacoes': vazioParaNulo(_observacoes.text),
@@ -109,6 +138,12 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
       await armazem.atualizar('veiculos', id, dados);
     }
     if (mounted) Navigator.of(context).pop(id);
+  }
+
+  Future<void> _novoCliente() async {
+    final id = await Navigator.of(context).push<String>(MaterialPageRoute(
+        builder: (_) => ClienteFormPage(perfil: widget.perfil)));
+    if (id != null && mounted) setState(() => _clienteId = id);
   }
 
   Future<void> _excluir() async {
@@ -147,14 +182,30 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  CampoEscolha<String>(
-                    rotulo: 'Cliente',
-                    icone: Icons.person_outline,
-                    obrigatorio: true,
-                    habilitado: _podeEditar,
-                    opcoes: opcoesClientes,
-                    valor: _clienteId,
-                    aoEscolher: (v) => setState(() => _clienteId = v),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: CampoEscolha<String>(
+                          rotulo: 'Cliente',
+                          icone: Icons.person_outline,
+                          obrigatorio: true,
+                          habilitado: _podeEditar,
+                          opcoes: opcoesClientes,
+                          valor: _clienteId,
+                          aoEscolher: (v) => setState(() => _clienteId = v),
+                        ),
+                      ),
+                      if (_podeEditar)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8, top: 4),
+                          child: IconButton.filledTonal(
+                            tooltip: 'Cadastrar novo cliente',
+                            icon: const Icon(Icons.person_add_alt_1_outlined),
+                            onPressed: _novoCliente,
+                          ),
+                        ),
+                    ],
                   ),
                   CampoEscolha<String>(
                     rotulo: 'Tipo',
@@ -166,12 +217,33 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
                         Opcao(e.key, e.value)
                     ],
                     valor: _tipo,
-                    aoEscolher: (v) => setState(() => _tipo = v),
+                    aoEscolher: (v) => setState(() {
+                      _tipo = v;
+                      // Marca de lista de outro tipo deixa de valer.
+                      if (_marcaSel != null &&
+                          _marcaSel != marcaOutros &&
+                          !marcasDoTipo(v).contains(_marcaSel)) {
+                        _marcaSel = null;
+                      }
+                    }),
                   ),
-                  CampoTexto(
-                      controlador: _marca,
-                      rotulo: 'Marca',
-                      habilitado: _podeEditar),
+                  CampoEscolha<String>(
+                    rotulo: 'Marca',
+                    icone: Icons.sell_outlined,
+                    habilitado: _podeEditar,
+                    opcoes: [for (final m in marcasDoTipo(_tipo)) Opcao(m, m)],
+                    valor: _marcaSel,
+                    aoEscolher: (v) => setState(() => _marcaSel = v),
+                    aoLimpar: () => setState(() => _marcaSel = null),
+                  ),
+                  if (_marcaSel == marcaOutros)
+                    CampoTexto(
+                      controlador: _marcaOutra,
+                      rotulo: 'Qual é a marca?',
+                      obrigatorio: true,
+                      habilitado: _podeEditar,
+                      capitalizacao: TextCapitalization.words,
+                    ),
                   CampoTexto(
                       controlador: _modelo,
                       rotulo: 'Modelo',
@@ -194,10 +266,23 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
                     rotulo: _tipo == 'bicicleta' ? 'Número do quadro' : 'Placa',
                     habilitado: _podeEditar,
                   ),
-                  CampoTexto(
-                      controlador: _cor,
-                      rotulo: 'Cor',
-                      habilitado: _podeEditar),
+                  CampoEscolha<String>(
+                    rotulo: 'Cor',
+                    icone: Icons.palette_outlined,
+                    habilitado: _podeEditar,
+                    opcoes: [for (final c in coresVeiculo) Opcao(c, c)],
+                    valor: _corSel,
+                    aoEscolher: (v) => setState(() => _corSel = v),
+                    aoLimpar: () => setState(() => _corSel = null),
+                  ),
+                  if (_corSel == corOutra)
+                    CampoTexto(
+                      controlador: _corOutra,
+                      rotulo: 'Qual é a cor?',
+                      obrigatorio: true,
+                      habilitado: _podeEditar,
+                      capitalizacao: TextCapitalization.words,
+                    ),
                   CampoQuantidade(
                     controlador: _medidor,
                     rotulo: 'Medidor atual ($_unidade)',

@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -167,9 +167,8 @@ class BotoesDocumento extends StatelessWidget {
                 onLayout: (_) => gerarPdf(documento),
               );
             } catch (e) {
-              if (context.mounted) {
+              if (context.mounted)
                 avisar(context, 'Não foi possível imprimir: $e');
-              }
             }
           },
           icon: const Icon(Icons.print_outlined),
@@ -183,9 +182,8 @@ class BotoesDocumento extends StatelessWidget {
                 filename: documento.nomeArquivo,
               );
             } catch (e) {
-              if (context.mounted) {
+              if (context.mounted)
                 avisar(context, 'Não foi possível compartilhar: $e');
-              }
             }
           },
           icon: const Icon(Icons.picture_as_pdf_outlined),
@@ -195,9 +193,8 @@ class BotoesDocumento extends StatelessWidget {
           onPressed: () async {
             final ok = await abrirWhatsapp(
                 telefone: telefoneCliente, texto: documento.textoWhatsapp());
-            if (!ok && context.mounted) {
+            if (!ok && context.mounted)
               avisar(context, 'Não foi possível abrir o WhatsApp.');
-            }
           },
           icon: const Icon(Icons.send),
           label: const Text('WhatsApp'),

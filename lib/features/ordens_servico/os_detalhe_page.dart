@@ -5,6 +5,7 @@ import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
 import '../../core/ui/campos.dart';
+import '../../core/ui/desfazer.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/documento_pdf.dart';
 import '../../core/ui/selecionar.dart';
@@ -35,17 +36,43 @@ class OsDetalhePage extends ConsumerWidget {
 
   Future<void> _mudarStatus(
       BuildContext context, WidgetRef ref, String atual, String novo) async {
-    if (novo == 'cancelada') {
-      final ok = await confirmar(context,
-          titulo: 'Cancelar a OS?',
-          mensagem:
-              'A reserva de peças será liberada. Essa ação não pode ser desfeita.',
-          confirmacao: 'Cancelar OS');
-      if (!ok) return;
-    }
+    final (titulo, mensagem, botao) = switch (novo) {
+      'aprovada' => (
+          'Aprovar o orçamento?',
+          'As peças da OS ficam reservadas no estoque.',
+          'Aprovar'
+        ),
+      'em_andamento' => ('Iniciar o serviço?', 'A OS passa para em andamento.', 'Iniciar'),
+      'aguardando_peca' => (
+          'Aguardar peça?',
+          'A OS fica parada até a peça chegar.',
+          'Confirmar'
+        ),
+      'concluida' => (
+          'Concluir a OS?',
+          'As peças são baixadas do estoque. O administrador pode desfazer depois.',
+          'Concluir'
+        ),
+      'entregue' => (
+          'Registrar a entrega?',
+          'A OS é marcada como entregue ao cliente.',
+          'Entregar'
+        ),
+      'cancelada' => (
+          'Cancelar a OS?',
+          'A reserva de peças é liberada (ou as peças voltam ao estoque, se já concluída). '
+              'O administrador pode reabrir a OS depois.',
+          'Cancelar OS'
+        ),
+      _ => ('Alterar a situação?', 'A OS muda para "${rotulosStatusOs[novo] ?? novo}".', 'Confirmar'),
+    };
+    final ok = await confirmar(context,
+        titulo: titulo, mensagem: mensagem, confirmacao: botao);
+    if (!ok) return;
     await ref
         .read(armazemProvider)
         .atualizar('ordens_servico', osId, {'status': novo});
+    if (context.mounted) avisar(context, 'OS atualizada.');
   }
 
   Future<void> _abrirItem(BuildContext context, WidgetRef ref,
@@ -92,7 +119,6 @@ class OsDetalhePage extends ConsumerWidget {
         ],
       ),
     );
-    controlador.dispose();
     if (valor == null) return;
     await ref
         .read(armazemProvider)
@@ -149,7 +175,7 @@ class OsDetalhePage extends ConsumerWidget {
       appBar: AppBar(title: Text('OS ${numeroOs(os)}')),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900),
+          constraints: const BoxConstraints(maxWidth: double.infinity),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
@@ -204,6 +230,38 @@ class OsDetalhePage extends ConsumerWidget {
                               child: Text(_rotuloAcao(status, p)),
                             ),
                   ],
+                ),
+              ],
+              if (perfil.funcao == Funcao.admin &&
+                  const ['entregue', 'concluida', 'cancelada']
+                      .contains(status)) ...[
+                const TituloSecao('Desfazer'),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.undo),
+                    label: Text(switch (status) {
+                      'entregue' => 'Desfazer entrega',
+                      'concluida' => 'Desfazer conclusão',
+                      _ => 'Reabrir OS',
+                    }),
+                    onPressed: () => desfazerOperacao(context, ref,
+                        titulo: switch (status) {
+                          'entregue' => 'Desfazer a entrega?',
+                          'concluida' => 'Desfazer a conclusão?',
+                          _ => 'Reabrir a OS?',
+                        },
+                        mensagem: switch (status) {
+                          'entregue' => 'A OS volta para concluída.',
+                          'concluida' =>
+                            'A OS volta para em andamento, as peças voltam ao estoque e as comissões geradas ao concluir são revertidas.',
+                          _ =>
+                            'A OS cancelada volta ao estado anterior ao cancelamento.',
+                        },
+                        rpc: 'reabrir_os',
+                        params: {'p_os': osId},
+                        sucesso: 'OS reaberta.'),
+                  ),
                 ),
               ],
               TituloSecao(
@@ -660,6 +718,14 @@ class _RecebimentoOsSheetState extends ConsumerState<RecebimentoOsSheet> {
       return;
     }
     final recebido = _jaRecebido && _forma != 'fiado';
+    final confirmou = await confirmar(context,
+        titulo: 'Registrar o recebimento?',
+        mensagem:
+            '${formatarMoeda(valor)} em ${_forma == 'fiado' ? 'fiado' : _forma}'
+            '${recebido ? ', entra no caixa hoje' : ', fica pendente'}. '
+            'O administrador pode estornar depois.',
+        confirmacao: 'Registrar');
+    if (!confirmou) return;
     await ref.read(armazemProvider).inserir('recebimentos', {
       'oficina_id': widget.perfil.oficinaId,
       'os_id': widget.osId,

@@ -1,9 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/providers.dart';
 import 'auth_providers.dart';
+import 'auth_ui.dart';
 import 'sair.dart';
 
 /// Primeiro acesso: o usuário já tem login, mas ainda não pertence a uma oficina.
@@ -21,7 +22,24 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   final _codigo = TextEditingController();
   bool _criar = true;
   bool _carregando = false;
+  bool _automatico = false;
   String? _mensagem;
+
+  @override
+  void initState() {
+    super.initState();
+    // Cadastro feito na tela "Criar conta": os dados vieram junto com a conta.
+    final meta = ref.read(supabaseProvider).auth.currentUser?.userMetadata;
+    final cadastro = meta?['cadastro'];
+    if (cadastro is Map) {
+      _nome.text = '${cadastro['nome'] ?? ''}';
+      _criar = cadastro['tipo'] != 'convite';
+      _oficina.text = '${cadastro['oficina'] ?? ''}';
+      _codigo.text = '${cadastro['codigo'] ?? ''}';
+      _automatico = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _confirmar());
+    }
+  }
 
   @override
   void dispose() {
@@ -34,7 +52,10 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   Future<void> _confirmar() async {
     final nome = _nome.text.trim();
     if (nome.isEmpty) {
-      setState(() => _mensagem = 'Informe o seu nome.');
+      setState(() {
+        _mensagem = 'Informe o seu nome.';
+        _automatico = false;
+      });
       return;
     }
     setState(() {
@@ -45,18 +66,16 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       final client = ref.read(supabaseProvider);
       if (_criar) {
         final oficina = _oficina.text.trim();
-        if (oficina.isEmpty) {
+        if (oficina.isEmpty)
           throw const FormatException('Informe o nome da oficina.');
-        }
         await client.rpc('criar_oficina',
             params: {'p_nome': oficina, 'p_nome_usuario': nome});
       } else {
         final codigo = _codigo.text.trim();
-        if (codigo.isEmpty) {
+        if (codigo.isEmpty)
           throw const FormatException('Informe o código do convite.');
-        }
         await client.rpc('aceitar_convite',
-            params: {'p_codigo': codigo, 'p_nome': nome});
+            params: {'p_codigo': extrairCodigoConvite(codigo), 'p_nome': nome});
       }
       ref.invalidate(perfilProvider);
     } on FormatException catch (e) {
@@ -64,17 +83,35 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     } on PostgrestException catch (e) {
       if (mounted) setState(() => _mensagem = e.message);
     } catch (_) {
-      if (mounted) {
+      if (mounted)
         setState(() =>
             _mensagem = 'Não foi possível conectar. Verifique a internet.');
-      }
     } finally {
-      if (mounted) setState(() => _carregando = false);
+      if (mounted) {
+        setState(() {
+          _carregando = false;
+          _automatico = false;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_automatico) {
+      return const Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('Configurando a sua conta…'),
+            ],
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Bem-vindo ao SysMec'),

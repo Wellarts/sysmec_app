@@ -1,9 +1,12 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/providers.dart';
+import 'auth_ui.dart';
+import 'cadastro_page.dart';
+import 'redefinir_senha_page.dart';
 
+/// Tela de acesso: só entrar. O cadastro fica em [CadastroPage].
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
 
@@ -12,10 +15,12 @@ class LoginPage extends ConsumerStatefulWidget {
 }
 
 class _LoginPageState extends ConsumerState<LoginPage> {
+  final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _senha = TextEditingController();
   bool _carregando = false;
   String? _mensagem;
+  bool _mensagemInfo = false;
 
   @override
   void dispose() {
@@ -24,105 +29,119 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     super.dispose();
   }
 
-  Future<void> _executar(Future<void> Function() acao) async {
+  Future<void> _entrar() async {
+    if (!_form.currentState!.validate()) return;
     setState(() {
       _carregando = true;
       _mensagem = null;
     });
     try {
-      await acao();
-    } on AuthException catch (e) {
-      if (mounted) setState(() => _mensagem = e.message);
-    } catch (_) {
+      await ref.read(supabaseProvider).auth.signInWithPassword(
+            email: _email.text.trim(),
+            password: _senha.text,
+          );
+    } catch (e) {
       if (mounted) {
-        setState(() =>
-            _mensagem = 'Não foi possível conectar. Verifique a internet.');
+        setState(() {
+          _mensagem = mensagemErroAuth(e);
+          _mensagemInfo = false;
+        });
       }
     } finally {
       if (mounted) setState(() => _carregando = false);
     }
   }
 
-  Future<void> _entrar() => _executar(() async {
-        await ref.read(supabaseProvider).auth.signInWithPassword(
-              email: _email.text.trim(),
-              password: _senha.text,
-            );
+  Future<void> _esqueciSenha() async {
+    final email = _email.text.trim();
+    if (!emailValido(email)) {
+      setState(() {
+        _mensagem = 'Digite o seu e-mail acima e toque em "Esqueci a senha".';
+        _mensagemInfo = false;
       });
-
-  Future<void> _criarConta() => _executar(() async {
-        final resposta = await ref.read(supabaseProvider).auth.signUp(
-              email: _email.text.trim(),
-              password: _senha.text,
-            );
-        if (resposta.session == null && mounted) {
-          setState(() => _mensagem =
-              'Conta criada. Confirme o e-mail enviado e depois entre.');
-        }
-      });
+      return;
+    }
+    setState(() {
+      _carregando = true;
+      _mensagem = null;
+    });
+    try {
+      await ref.read(supabaseProvider).auth.resetPasswordForEmail(email);
+      if (mounted) {
+        await Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => RedefinirSenhaPage(email: email)));
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _mensagem = mensagemErroAuth(e);
+          _mensagemInfo = false;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _carregando = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('SysMec',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.displaySmall),
-                  const SizedBox(height: 4),
-                  Text('Gestão para oficinas',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium),
-                  const SizedBox(height: 32),
-                  TextField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    decoration: const InputDecoration(
-                        labelText: 'E-mail', border: OutlineInputBorder()),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _senha,
-                    obscureText: true,
-                    autofillHints: const [AutofillHints.password],
-                    onSubmitted: (_) => _entrar(),
-                    decoration: const InputDecoration(
-                        labelText: 'Senha', border: OutlineInputBorder()),
-                  ),
-                  if (_mensagem != null) ...[
-                    const SizedBox(height: 12),
-                    Text(_mensagem!,
-                        style: TextStyle(
-                            color: Theme.of(context).colorScheme.error)),
-                  ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: _carregando ? null : _entrar,
-                    child: _carregando
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('Entrar'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: _carregando ? null : _criarConta,
-                    child: const Text('Criar conta'),
-                  ),
-                ],
+    return AuthShell(
+      titulo: 'Bem-vindo de volta',
+      subtitulo: 'Entre com o seu e-mail e senha.',
+      child: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CampoAuth(
+              controlador: _email,
+              rotulo: 'E-mail',
+              icone: Icons.mail_outline,
+              teclado: TextInputType.emailAddress,
+              autofill: const [AutofillHints.email],
+              acao: TextInputAction.next,
+              validador: (v) =>
+                  emailValido(v ?? '') ? null : 'Informe um e-mail válido',
+            ),
+            CampoAuth(
+              controlador: _senha,
+              rotulo: 'Senha',
+              icone: Icons.lock_outline,
+              senha: true,
+              autofill: const [AutofillHints.password],
+              acao: TextInputAction.done,
+              aoEnviar: _entrar,
+              validador: (v) =>
+                  (v == null || v.isEmpty) ? 'Informe a senha' : null,
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _carregando ? null : _esqueciSenha,
+                child: const Text('Esqueci a senha'),
               ),
             ),
-          ),
+            if (_mensagem != null) AvisoErro(_mensagem!, info: _mensagemInfo),
+            const SizedBox(height: 4),
+            BotaoPrincipal(
+                texto: 'Entrar', carregando: _carregando, aoPressionar: _entrar),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('Ainda não tem conta?',
+                    style: Theme.of(context).textTheme.bodyMedium),
+                TextButton(
+                  onPressed: _carregando
+                      ? null
+                      : () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const CadastroPage())),
+                  child: const Text('Criar conta'),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

@@ -63,7 +63,7 @@ class _PecasPageState extends ConsumerState<PecasPage> {
           : null,
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900),
+          constraints: const BoxConstraints(maxWidth: double.infinity),
           child: Column(
             children: [
               Padding(

@@ -1,7 +1,7 @@
 name: sysmec
 description: SysMec - gestão para oficinas mecânicas (carros, motos, bicicletas e elétricos).
 publish_to: "none"
-version: 0.1.0+1
+version: 0.3.0+3
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   supabase_flutter: ^2.8.0
+  shared_preferences: ^2.3.0
   flutter_riverpod: ^2.6.1
   drift: ^2.22.0
   drift_flutter: ^0.2.4
@@ -18,14 +19,29 @@ dependencies:
   pdf: ^3.11.1
   printing: ^5.13.4
   url_launcher: ^6.3.1
-  
+  package_info_plus: ^8.1.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_launcher_icons: ^0.14.1
   flutter_lints: ^5.0.0
   drift_dev: ^2.22.0
   build_runner: ^2.4.13
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/logo/
+    - assets/dados/
+
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/sysmec_icone_1024.png"
+  adaptive_icon_background: "#1E64B4"
+  adaptive_icon_foreground: "assets/icon/sysmec_icone_adaptativo_frente_1024.png"
+  windows:
+    generate: true
+    image_path: "assets/icon/sysmec_icone_1024.png"

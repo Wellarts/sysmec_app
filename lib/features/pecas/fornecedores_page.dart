@@ -5,6 +5,7 @@ import '../../core/data/armazem.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/util/json.dart';
+import '../../core/util/mascaras.dart';
 import '../auth/perfil.dart';
 
 class FornecedoresPage extends ConsumerWidget {
@@ -83,15 +84,19 @@ class _FornecedorSheetState extends ConsumerState<_FornecedorSheet> {
   late final _nome =
       TextEditingController(text: widget.fornecedor?.str('nome') ?? '');
   late final _telefone =
-      TextEditingController(text: widget.fornecedor?.str('telefone') ?? '');
-  late final _documento =
-      TextEditingController(text: widget.fornecedor?.str('documento') ?? '');
+      TextEditingController(
+          text: formatarTelefone(widget.fornecedor?.str('telefone') ?? ''));
+  late final _documento = TextEditingController(
+      text: formatarCpfCnpj(widget.fornecedor?.str('documento') ?? ''));
+  late final _observacoes =
+      TextEditingController(text: widget.fornecedor?.str('observacoes') ?? '');
 
   @override
   void dispose() {
     _nome.dispose();
     _telefone.dispose();
     _documento.dispose();
+    _observacoes.dispose();
     super.dispose();
   }
 
@@ -102,6 +107,7 @@ class _FornecedorSheetState extends ConsumerState<_FornecedorSheet> {
       'nome': _nome.text.trim(),
       'telefone': vazioParaNulo(_telefone.text),
       'documento': vazioParaNulo(_documento.text),
+      'observacoes': vazioParaNulo(_observacoes.text),
     };
     if (widget.fornecedor == null) {
       await armazem.inserir(
@@ -131,11 +137,21 @@ class _FornecedorSheetState extends ConsumerState<_FornecedorSheet> {
               CampoTexto(
                   controlador: _telefone,
                   rotulo: 'Telefone',
-                  teclado: TextInputType.phone),
+                  dica: '(00) 00000-0000',
+                  teclado: TextInputType.phone,
+                  formatadores: [telefoneFormatter],
+                  validador: validarTelefone),
               CampoTexto(
                   controlador: _documento,
                   rotulo: 'CNPJ ou CPF',
-                  teclado: TextInputType.number),
+                  dica: '00.000.000/0000-00',
+                  teclado: TextInputType.number,
+                  formatadores: [cpfCnpjFormatter],
+                  validador: validarCpfCnpj),
+              CampoTexto(
+                  controlador: _observacoes,
+                  rotulo: 'Observações',
+                  linhas: 3),
               FilledButton(onPressed: _salvar, child: const Text('Salvar')),
               if (widget.fornecedor != null)
                 TextButton.icon(

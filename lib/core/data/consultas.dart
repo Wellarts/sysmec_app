@@ -2,11 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/perfil.dart';
 import '../../features/clientes/clientes_repository.dart';
+import '../database/app_database.dart';
 import '../util/calculos.dart';
 import '../util/documentos.dart';
 import '../util/json.dart';
 import 'armazem.dart';
-import '../database/app_database.dart';
 
 /// Clientes por id (vêm da tabela própria de clientes).
 final clientesMapaProvider =
@@ -25,6 +25,10 @@ Json? lerOficina(WidgetRef ref) {
   final lista = lerTabela(ref, 'oficinas');
   return lista.isEmpty ? null : lista.first;
 }
+
+/// Parâmetro booleano da oficina (desligado enquanto não sincronizar).
+bool parametroLigado(List<Json> parametros, String chave) => parametros
+    .any((p) => p.str('chave') == chave && p.str('valor') == 'true');
 
 /// Mecânico vinculado ao usuário logado (se houver).
 Json? mecanicoDoUsuario(List<Json> mecanicos, Perfil perfil) {

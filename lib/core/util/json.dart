@@ -17,9 +17,8 @@ extension JsonX on Json {
   int inteiro(String chave) {
     final v = this[chave];
     if (v is num) return v.round();
-    if (v is String) {
+    if (v is String)
       return int.tryParse(v) ?? (double.tryParse(v)?.round() ?? 0);
-    }
     return 0;
   }
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/data/armazem.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
+import '../../core/ui/desfazer.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
@@ -137,8 +138,6 @@ class _PecaFormPageState extends ConsumerState<PecaFormPage> {
     );
     final valor = lerNumeroComSinal(quantidade.text);
     final texto = motivo.text.trim();
-    quantidade.dispose();
-    motivo.dispose();
     if (confirmou != true || valor == null || valor == 0) return;
     await ref.read(armazemProvider).inserir('movimentos_estoque', {
       'oficina_id': widget.perfil.oficinaId,
@@ -147,9 +146,63 @@ class _PecaFormPageState extends ConsumerState<PecaFormPage> {
       'quantidade': valor,
       'observacao': texto,
     });
-    if (mounted) {
+    if (mounted)
       avisar(context, 'Ajuste enviado. O saldo atualiza após a sincronização.');
-    }
+  }
+
+  /// Últimos movimentos da peça; o administrador desfaz ajustes lançados à mão.
+  List<Widget> _historico(BuildContext context) {
+    final texto = Theme.of(context).textTheme;
+    final agora = DateTime.now();
+    final movs = lerTabela(ref, 'movimentos_estoque')
+        .where((m) => m.str('peca_id') == widget.pecaId)
+        .toList()
+      ..sort((a, b) => (b.data('created_at') ?? agora)
+          .compareTo(a.data('created_at') ?? agora));
+    const rotulos = {
+      'entrada': 'Entrada',
+      'saida': 'Saída',
+      'ajuste': 'Ajuste',
+      'devolucao': 'Devolução',
+    };
+    bool desfazivel(Json m) =>
+        m.str('tipo') == 'ajuste' &&
+        m.strN('os_id') == null &&
+        m.strN('venda_id') == null &&
+        m.strN('pagamento_id') == null &&
+        m.strN('desfeito_em') == null &&
+        !(m.strN('observacao') ?? '').startsWith('Desfazer');
+    return [
+      const TituloSecao('Últimos movimentos'),
+      if (movs.isEmpty) const Text('Nenhum movimento registrado.'),
+      for (final m in movs.take(15))
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: Text(
+              '${rotulos[m.str('tipo')] ?? m.str('tipo')} · ${formatarQuantidade(m.decimal('quantidade'))}'
+              '${m.strN('desfeito_em') != null ? ' (desfeito)' : ''}',
+              style: texto.titleSmall),
+          subtitle: Text([
+            if (m.data('created_at') != null)
+              formatarDataHora(m.data('created_at')!),
+            if (m.strN('observacao') != null) m.str('observacao'),
+          ].join(' · ')),
+          trailing: desfazivel(m)
+              ? IconButton(
+                  icon: const Icon(Icons.undo),
+                  tooltip: 'Desfazer ajuste',
+                  onPressed: () => desfazerOperacao(context, ref,
+                      titulo: 'Desfazer este ajuste?',
+                      mensagem:
+                          'Será lançado um ajuste contrário para devolver o saldo.',
+                      rpc: 'desfazer_movimento',
+                      params: {'p_mov': m.str('id')},
+                      sucesso: 'Ajuste desfeito.'),
+                )
+              : null,
+        ),
+    ];
   }
 
   @override
@@ -285,6 +338,8 @@ class _PecaFormPageState extends ConsumerState<PecaFormPage> {
                     ],
                   ] else
                     const Text('Somente admin e atendente podem editar peças.'),
+                  if (!_novo && widget.perfil.funcao == Funcao.admin)
+                    ..._historico(context),
                 ],
               ),
             ),

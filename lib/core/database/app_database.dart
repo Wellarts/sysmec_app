@@ -19,6 +19,8 @@ class Clientes extends Table {
   TextColumn get documento => text().nullable()();
   TextColumn get email => text().nullable()();
   TextColumn get endereco => text().nullable()();
+  TextColumn get cidade => text().nullable()();
+  TextColumn get estado => text().nullable()();
   TextColumn get observacoes => text().nullable()();
   DateTimeColumn get createdAt => dateTime().nullable()();
   DateTimeColumn get updatedAt => dateTime().nullable()();
@@ -50,7 +52,7 @@ class SyncOutbox extends Table {
   TextColumn get tabela => text()();
   TextColumn get registroId => text()();
 
-  /// 'insert' ou 'update'
+  /// 'insert', 'update' ou 'rpc' (chamada a uma função do servidor)
   TextColumn get operacao => text()();
 
   /// JSON com os campos a enviar
@@ -79,13 +81,17 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) => m.createAll(),
         onUpgrade: (m, de, para) async {
           if (de < 2) await m.createTable(registros);
+          if (de < 3) {
+            await m.addColumn(clientes, clientes.cidade);
+            await m.addColumn(clientes, clientes.estado);
+          }
         },
       );
 
@@ -116,6 +122,13 @@ class AppDatabase extends _$AppDatabase {
       ),
     );
   }
+
+  /// Apaga a cópia local de um registro que não existe no servidor.
+  Future<void> removerLocal(String tabela, String id) => tabela == 'clientes'
+      ? (delete(clientes)..where((c) => c.id.equals(id))).go()
+      : (delete(registros)
+            ..where((r) => r.tabela.equals(tabela) & r.id.equals(id)))
+          .go();
 
   // --- fila de saída ------------------------------------------------------------
 

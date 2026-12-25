@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/tema.dart';
 import '../util/formatos.dart';
@@ -18,6 +19,8 @@ class CampoTexto extends StatelessWidget {
     this.dica,
     this.validador,
     this.aoMudar,
+    this.formatadores,
+    this.capitalizacao = TextCapitalization.none,
   });
 
   final TextEditingController controlador;
@@ -30,6 +33,8 @@ class CampoTexto extends StatelessWidget {
   final String? dica;
   final String? Function(String? valor)? validador;
   final ValueChanged<String>? aoMudar;
+  final List<TextInputFormatter>? formatadores;
+  final TextCapitalization capitalizacao;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +42,8 @@ class CampoTexto extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: TextFormField(
         controller: controlador,
+        inputFormatters: formatadores,
+        textCapitalization: capitalizacao,
         enabled: habilitado,
         keyboardType: teclado,
         minLines: linhas,
@@ -44,9 +51,8 @@ class CampoTexto extends StatelessWidget {
         decoration: decoracaoCampo(context, rotulo, icone: icone, dica: dica),
         onChanged: aoMudar,
         validator: (v) {
-          if (obrigatorio && (v == null || v.trim().isEmpty)) {
+          if (obrigatorio && (v == null || v.trim().isEmpty))
             return 'Campo obrigatório';
-          }
           return validador?.call(v);
         },
       ),
@@ -119,9 +125,8 @@ class CampoQuantidade extends StatelessWidget {
       validador: (v) {
         if (v == null || v.trim().isEmpty) return null;
         final valor = comSinal ? lerNumeroComSinal(v) : lerQuantidade(v);
-        if (valor == null || (comSinal && valor == 0)) {
+        if (valor == null || (comSinal && valor == 0))
           return 'Quantidade inválida';
-        }
         return null;
       },
     );

@@ -21,6 +21,9 @@ class Armazem {
   final void Function() aoMudar;
 
   static const _uuid = Uuid();
+
+  String novoId() => _uuid.v4();
+
   int _lotes = 0;
 
   Stream<List<Json>> observar(String tabela) => _db.observarRegistros(tabela);
@@ -72,6 +75,26 @@ class Armazem {
   Future<void> excluir(String tabela, String id) {
     return atualizar(
         tabela, id, {'deleted_at': DateTime.now().toUtc().toIso8601String()});
+  }
+
+  /// Grava [registros] no aparelho e enfileira uma única chamada à [funcao] do
+  /// servidor, que faz tudo ou nada. O primeiro registro identifica a operação.
+  /// Se o servidor recusar, todos eles são desfeitos no aparelho.
+  Future<void> executar(String funcao, Json params,
+      {required List<(String, Json)> registros}) async {
+    final (tabela, principal) = registros.first;
+    await emLote(() async {
+      for (final (t, dados) in registros) {
+        await _db.gravarRegistro(t, dados);
+      }
+      await _enfileirar(tabela, principal['id'] as String, 'rpc', {
+        'funcao': funcao,
+        'params': params,
+        'registros': [
+          for (final (t, dados) in registros) [t, dados['id']]
+        ],
+      });
+    });
   }
 
   Future<void> _enfileirar(

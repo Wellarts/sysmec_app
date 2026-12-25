@@ -21,16 +21,20 @@ class VendaDetalhePage extends ConsumerWidget {
   final Perfil perfil;
   final String vendaId;
 
-  Future<void> _cancelar(BuildContext context, WidgetRef ref) async {
+  Future<void> _cancelar(
+      BuildContext context, WidgetRef ref, bool concluida) async {
     final ok = await confirmar(context,
         titulo: 'Cancelar a venda?',
-        mensagem:
-            'As peças voltam ao estoque e os recebimentos são estornados.',
+        mensagem: concluida
+            ? 'As peças voltam ao estoque e os recebimentos são estornados.'
+            : 'Esta venda não foi concluída: não houve baixa no estoque nem '
+                'entrada no caixa. Os pagamentos dela serão estornados.',
         confirmacao: 'Cancelar venda');
     if (!ok) return;
     await ref
         .read(armazemProvider)
         .atualizar('vendas', vendaId, {'status': 'cancelada'});
+    if (context.mounted) avisar(context, 'Venda cancelada.');
   }
 
   Future<void> _devolver(BuildContext context, WidgetRef ref, List<Json> itens,
@@ -89,10 +93,6 @@ class VendaDetalhePage extends ConsumerWidget {
       if (q != null) quantidades[e.key] = q > maximo ? maximo : q;
     }
     final textoMotivo = vazioParaNulo(motivo.text);
-    for (final c in controles.values) {
-      c.dispose();
-    }
-    motivo.dispose();
 
     if (confirmou != true) return;
     if (quantidades.isEmpty) {
@@ -127,7 +127,8 @@ class VendaDetalhePage extends ConsumerWidget {
       return Scaffold(
         appBar: AppBar(title: const Text('Venda')),
         body: const EstadoVazio(
-            mensagem: 'Venda não encontrada (aguarde a sincronização).'),
+            mensagem: 'Venda não encontrada. Se ela acabou de ser registrada, '
+                'veja o motivo no ícone da nuvem, na tela inicial.'),
       );
     }
     final itens = lerTabela(ref, 'venda_itens')
@@ -195,7 +196,7 @@ class VendaDetalhePage extends ConsumerWidget {
       appBar: AppBar(title: Text('Venda ${identificadorVenda(venda)}')),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900),
+          constraints: const BoxConstraints(maxWidth: double.infinity),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
@@ -272,21 +273,24 @@ class VendaDetalhePage extends ConsumerWidget {
               BotoesDocumento(
                   documento: documento,
                   telefoneCliente: cliente?.whatsapp ?? cliente?.telefone),
-              if (gerencia && status == 'concluida') ...[
+              if (gerencia &&
+                  (status == 'concluida' || status == 'aberta')) ...[
                 const SizedBox(height: 16),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: () => _devolver(
-                          context, ref, itens, pecas, itensDevolvidos),
-                      icon: const Icon(Icons.assignment_return_outlined),
-                      label: const Text('Registrar devolução'),
-                    ),
+                    if (status == 'concluida')
+                      OutlinedButton.icon(
+                        onPressed: () => _devolver(
+                            context, ref, itens, pecas, itensDevolvidos),
+                        icon: const Icon(Icons.assignment_return_outlined),
+                        label: const Text('Registrar devolução'),
+                      ),
                     if (devolucoes.isEmpty)
                       OutlinedButton.icon(
-                        onPressed: () => _cancelar(context, ref),
+                        onPressed: () =>
+                            _cancelar(context, ref, status == 'concluida'),
                         icon: const Icon(Icons.cancel_outlined),
                         label: const Text('Cancelar venda'),
                       ),

@@ -7,6 +7,7 @@ import '../../core/data/armazem.dart';
 import '../../core/providers.dart';
 import '../../core/sync/sync_providers.dart';
 import '../../core/ui/campos.dart';
+import '../../core/ui/desfazer.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/calculos.dart';
@@ -42,9 +43,8 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
     } on PostgrestException catch (e) {
       if (mounted) avisar(context, e.message);
     } catch (_) {
-      if (mounted) {
+      if (mounted)
         avisar(context, 'Sem conexão: esta ação precisa de internet.');
-      }
     } finally {
       if (mounted) setState(() => _ocupado = false);
     }
@@ -52,9 +52,64 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
 
   Future<void> _aprovar() async {
     final ids = _selecionadas.toList();
+    final ok = await confirmar(context,
+        titulo: 'Aprovar comissões?',
+        mensagem:
+            '${ids.length} comissão(ões) ficam aprovadas para pagamento. '
+            'Dá para desaprovar enquanto o período não for fechado.',
+        confirmacao: 'Aprovar');
+    if (!ok) return;
     await _rpc('aprovar_comissoes', {'p_ids': ids},
         '${ids.length} comissão(ões) aprovada(s).');
     if (mounted) setState(_selecionadas.clear);
+  }
+
+  Future<void> _desaprovar() async {
+    final ids = _selecionadas.toList();
+    final feito = await desfazerOperacao(context, ref,
+        titulo: 'Desaprovar comissões?',
+        mensagem: '${ids.length} comissão(ões) voltam para pendentes.',
+        confirmacao: 'Desaprovar',
+        rpc: 'desaprovar_comissoes',
+        params: {'p_ids': ids},
+        sucesso: '${ids.length} comissão(ões) voltaram para pendentes.');
+    if (feito && mounted) setState(_selecionadas.clear);
+  }
+
+  Future<void> _reabrirFechamento(
+      Map<String, Json> mecanicos, Map<String, Json> usuarios) async {
+    final fechamentos = [...lerTabela(ref, 'fechamentos_comissao')]
+      ..sort((a, b) => b.str('periodo_fim').compareTo(a.str('periodo_fim')));
+    if (fechamentos.isEmpty) {
+      avisar(context, 'Não há fechamentos para reabrir.');
+      return;
+    }
+    String nome(Json f) {
+      final m = f.strN('beneficiario_mecanico_id');
+      if (m != null) return mecanicos[m]?.str('nome') ?? 'Mecânico';
+      return usuarios[f.strN('beneficiario_usuario_id') ?? '']?.str('nome') ??
+          'Usuário';
+    }
+
+    final id = await escolher<String>(context,
+        titulo: 'Reabrir qual fechamento?',
+        opcoes: [
+          for (final f in fechamentos)
+            Opcao<String>(
+                f.str('id'),
+                '${nome(f)} · ${formatarDataIso(f.strN('periodo_inicio'))} a ${formatarDataIso(f.strN('periodo_fim'))}',
+                formatarMoeda(f.inteiro('total_centavos'))),
+        ]);
+    if (id == null || !mounted) return;
+    await desfazerOperacao(context, ref,
+        titulo: 'Reabrir o fechamento?',
+        mensagem:
+            'O pagamento das comissões é cancelado e a saída sai do caixa. '
+            'As comissões voltam para aprovadas.',
+        confirmacao: 'Reabrir',
+        rpc: 'reabrir_fechamento_comissao',
+        params: {'p_fech': id},
+        sucesso: 'Fechamento reaberto.');
   }
 
   Future<void> _fechar(List<Json> comissoes, Map<String, Json> mecanicos,
@@ -65,12 +120,10 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
     for (final c in prontas) {
       final m = c.strN('beneficiario_mecanico_id');
       final u = c.strN('beneficiario_usuario_id');
-      if (m != null) {
+      if (m != null)
         beneficiarios['m:$m'] = mecanicos[m]?.str('nome') ?? 'Mecânico';
-      }
-      if (u != null) {
+      if (u != null)
         beneficiarios['u:$u'] = usuarios[u]?.str('nome') ?? 'Usuário';
-      }
     }
     if (beneficiarios.isEmpty) {
       avisar(context, 'Não há comissões aprovadas para fechar.');
@@ -124,16 +177,15 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
 
     String origem(Json c) {
       final os = ordens[c.strN('os_id') ?? ''];
-      if (os != null) {
+      if (os != null)
         return 'OS ${os.strN('numero') == null ? 'nova' : '#${os.str('numero')}'}';
-      }
       final v = vendas[c.strN('venda_id') ?? ''];
       return v == null ? 'Venda' : 'Venda ${identificadorVenda(v)}';
     }
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 900),
+        constraints: const BoxConstraints(maxWidth: double.infinity),
         child: Column(
           children: [
             Padding(
@@ -189,13 +241,30 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
                         label: Text(
                             'Aprovar selecionadas (${_selecionadas.length})'),
                       ),
-                    if (_status == 'aprovada')
+                    if (_status == 'aprovada') ...[
                       FilledButton.tonalIcon(
                         onPressed: _ocupado
                             ? null
                             : () => _fechar(todas, mecanicos, usuarios),
                         icon: const Icon(Icons.lock_clock_outlined),
                         label: const Text('Fechar período e pagar'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: (_ocupado || _selecionadas.isEmpty)
+                            ? null
+                            : _desaprovar,
+                        icon: const Icon(Icons.undo),
+                        label: Text(
+                            'Desaprovar selecionadas (${_selecionadas.length})'),
+                      ),
+                    ],
+                    if (_status == 'paga')
+                      OutlinedButton.icon(
+                        onPressed: _ocupado
+                            ? null
+                            : () => _reabrirFechamento(mecanicos, usuarios),
+                        icon: const Icon(Icons.undo),
+                        label: const Text('Reabrir um fechamento'),
                       ),
                   ],
                 ),
@@ -212,15 +281,16 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
                         final c = lista[i];
                         final id = c.str('id');
                         final valor = c.inteiro('valor_centavos');
-                        final selecionavel =
-                            _admin && c.str('status') == 'pendente';
+                        final selecionavel = _admin &&
+                            (c.str('status') == 'pendente' ||
+                                (c.str('status') == 'aprovada' &&
+                                    c.strN('fechamento_id') == null));
                         return Cartao(
                           padding: const EdgeInsets.all(12),
                           onTap: selecionavel
                               ? () => setState(() {
-                                    if (!_selecionadas.add(id)) {
+                                    if (!_selecionadas.add(id))
                                       _selecionadas.remove(id);
-                                    }
                                   })
                               : null,
                           child: Row(

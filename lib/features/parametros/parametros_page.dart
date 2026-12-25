@@ -12,6 +12,7 @@ import '../../core/ui/cartao.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
+import '../../core/util/mascaras.dart';
 import '../auth/perfil.dart';
 
 const _rotulosGrupo = {
@@ -54,9 +55,8 @@ class ParametrosPage extends ConsumerWidget {
     } on PostgrestException catch (e) {
       if (context.mounted) avisar(context, e.message);
     } catch (_) {
-      if (context.mounted) {
+      if (context.mounted)
         avisar(context, 'Sem conexão: alterar parâmetros exige internet.');
-      }
     }
   }
 
@@ -122,7 +122,6 @@ class ParametrosPage extends ConsumerWidget {
         ],
       ),
     );
-    controlador.dispose();
     if (novo != null && context.mounted) await _gravar(context, ref, p, novo);
   }
 
@@ -141,7 +140,7 @@ class ParametrosPage extends ConsumerWidget {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 900),
+        constraints: const BoxConstraints(maxWidth: double.infinity),
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [
@@ -237,9 +236,11 @@ class _OficinaSheetState extends ConsumerState<_OficinaSheet> {
   final _chave = GlobalKey<FormState>();
   late final _nome = TextEditingController(text: widget.oficina.str('nome'));
   late final _documento =
-      TextEditingController(text: widget.oficina.str('documento'));
+      TextEditingController(
+          text: formatarCpfCnpj(widget.oficina.str('documento')));
   late final _telefone =
-      TextEditingController(text: widget.oficina.str('telefone'));
+      TextEditingController(
+          text: formatarTelefone(widget.oficina.str('telefone')));
   late final _endereco =
       TextEditingController(text: widget.oficina.str('endereco'));
 
@@ -282,11 +283,17 @@ class _OficinaSheetState extends ConsumerState<_OficinaSheet> {
               CampoTexto(
                   controlador: _documento,
                   rotulo: 'CNPJ ou CPF',
-                  teclado: TextInputType.number),
+                  dica: '00.000.000/0000-00',
+                  teclado: TextInputType.number,
+                  formatadores: [cpfCnpjFormatter],
+                  validador: validarCpfCnpj),
               CampoTexto(
                   controlador: _telefone,
                   rotulo: 'Telefone',
-                  teclado: TextInputType.phone),
+                  dica: '(00) 00000-0000',
+                  teclado: TextInputType.phone,
+                  formatadores: [telefoneFormatter],
+                  validador: validarTelefone),
               CampoTexto(controlador: _endereco, rotulo: 'Endereço', linhas: 2),
               FilledButton(onPressed: _salvar, child: const Text('Salvar')),
             ],

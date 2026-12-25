@@ -83,6 +83,37 @@ void main() {
     ]);
   });
 
+  test('executar grava tudo local e enfileira uma única chamada', () async {
+    await armazem.executar('registrar_venda', {
+      'p_venda': {'id': 'v1'}
+    }, registros: [
+      ('vendas', {'id': 'v1', 'status': 'concluida'}),
+      ('venda_itens', {'id': 'i1', 'venda_id': 'v1'}),
+      ('recebimentos', {'id': 'r1', 'venda_id': 'v1'}),
+    ]);
+
+    expect((await armazem.obter('vendas', 'v1'))?['status'], 'concluida');
+    expect(await armazem.obter('venda_itens', 'i1'), isNotNull);
+    expect(await armazem.obter('recebimentos', 'r1'), isNotNull);
+    expect(mudancas, 1);
+
+    final item = (await fila()).single;
+    expect(item.tabela, 'vendas');
+    expect(item.registroId, 'v1');
+    expect(item.operacao, 'rpc');
+    expect(jsonDecode(item.payload), {
+      'funcao': 'registrar_venda',
+      'params': {
+        'p_venda': {'id': 'v1'}
+      },
+      'registros': [
+        ['vendas', 'v1'],
+        ['venda_itens', 'i1'],
+        ['recebimentos', 'r1'],
+      ],
+    });
+  });
+
   test('atualizarLocal não enfileira nada', () async {
     final id = await armazem
         .inserir('parametros', {'oficina_id': 'of1', 'valor': 'a'});

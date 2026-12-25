@@ -1,18 +1,21 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/auth_gate.dart';
 import 'tema.dart';
+import 'tema_modo.dart';
 
-class SysMecApp extends StatelessWidget {
+class SysMecApp extends ConsumerWidget {
   const SysMecApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
       title: 'SysMec',
       debugShowCheckedModeBanner: false,
       theme: construirTema(Brightness.light),
       darkTheme: construirTema(Brightness.dark),
+      themeMode: ref.watch(temaModoProvider),
       home: const AuthGate(),
     );
   }

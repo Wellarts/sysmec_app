@@ -2,11 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../core/ui/campos.dart';
+import '../../core/ui/selecionar.dart';
+import '../../core/util/localidades.dart';
+import '../../core/util/mascaras.dart';
 import '../auth/perfil.dart';
 import 'clientes_repository.dart';
 
 /// Cadastro e edição de cliente. O mecânico pode cadastrar, mas só admin e
-/// atendente editam ou excluem (mesma regra do banco).
+/// atendente editam ou excluem (mesma regra do banco). Ao salvar, devolve o id
+/// do cliente (usado pelo cadastro de veículo para já selecionar o novo cliente).
 class ClienteFormPage extends ConsumerStatefulWidget {
   const ClienteFormPage({super.key, required this.perfil, this.clienteId});
 
@@ -26,6 +31,8 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
   final _email = TextEditingController();
   final _endereco = TextEditingController();
   final _observacoes = TextEditingController();
+  String? _estado;
+  String? _cidade;
   bool _carregando = true;
 
   bool get _novo => widget.clienteId == null;
@@ -45,11 +52,13 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
           .getSingleOrNull();
       if (c != null) {
         _nome.text = c.nome;
-        _telefone.text = c.telefone ?? '';
-        _whatsapp.text = c.whatsapp ?? '';
-        _documento.text = c.documento ?? '';
+        _telefone.text = formatarTelefone(c.telefone ?? '');
+        _whatsapp.text = formatarTelefone(c.whatsapp ?? '');
+        _documento.text = formatarCpfCnpj(c.documento ?? '');
         _email.text = c.email ?? '';
         _endereco.text = c.endereco ?? '';
+        _estado = c.estado;
+        _cidade = c.cidade;
         _observacoes.text = c.observacoes ?? '';
       }
     }
@@ -74,7 +83,7 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
 
   Future<void> _salvar() async {
     if (!_chave.currentState!.validate()) return;
-    await ref.read(clientesRepositoryProvider).salvar(
+    final id = await ref.read(clientesRepositoryProvider).salvar(
           id: widget.clienteId,
           oficinaId: widget.perfil.oficinaId,
           nome: _nome.text,
@@ -83,9 +92,11 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
           documento: _documento.text,
           email: _email.text,
           endereco: _endereco.text,
+          cidade: _cidade,
+          estado: _estado,
           observacoes: _observacoes.text,
         );
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop(id);
   }
 
   Future<void> _excluir() async {
@@ -109,28 +120,18 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
     if (mounted) Navigator.of(context).pop();
   }
 
-  Widget _campo(String rotulo, TextEditingController c,
-      {bool obrigatorio = false, TextInputType? teclado, int linhas = 1}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TextFormField(
-        controller: c,
-        enabled: _podeEditar,
-        keyboardType: teclado,
-        minLines: linhas,
-        maxLines: linhas,
-        decoration: InputDecoration(
-            labelText: rotulo, border: const OutlineInputBorder()),
-        validator: obrigatorio
-            ? (v) =>
-                (v == null || v.trim().isEmpty) ? 'Campo obrigatório' : null
-            : null,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    final loc = ref.watch(localidadesProvider).valueOrNull;
+    final opcoesEstados = [
+      for (final e in loc?.estados ?? const <Map<String, String>>[])
+        Opcao<String>(e['uf']!, e['nome']!, e['uf']),
+    ];
+    final opcoesCidades = [
+      for (final c in loc?.cidadesDe(_estado) ?? const <String>[])
+        Opcao<String>(c, c),
+    ];
+
     return Scaffold(
       appBar: AppBar(
         title: Text(_novo ? 'Novo cliente' : 'Cliente'),
@@ -149,14 +150,94 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  _campo('Nome', _nome, obrigatorio: true),
-                  _campo('Telefone', _telefone, teclado: TextInputType.phone),
-                  _campo('WhatsApp', _whatsapp, teclado: TextInputType.phone),
-                  _campo('CPF ou CNPJ', _documento,
-                      teclado: TextInputType.number),
-                  _campo('E-mail', _email, teclado: TextInputType.emailAddress),
-                  _campo('Endereço', _endereco),
-                  _campo('Observações', _observacoes, linhas: 3),
+                  CampoTexto(
+                    controlador: _nome,
+                    rotulo: 'Nome',
+                    icone: Icons.person_outline,
+                    obrigatorio: true,
+                    habilitado: _podeEditar,
+                    capitalizacao: TextCapitalization.words,
+                  ),
+                  CampoTexto(
+                    controlador: _telefone,
+                    rotulo: 'Telefone',
+                    icone: Icons.phone_outlined,
+                    dica: '(00) 00000-0000',
+                    habilitado: _podeEditar,
+                    teclado: TextInputType.phone,
+                    formatadores: [telefoneFormatter],
+                    validador: validarTelefone,
+                  ),
+                  CampoTexto(
+                    controlador: _whatsapp,
+                    rotulo: 'WhatsApp',
+                    icone: Icons.chat_outlined,
+                    dica: '(00) 00000-0000',
+                    habilitado: _podeEditar,
+                    teclado: TextInputType.phone,
+                    formatadores: [telefoneFormatter],
+                    validador: validarTelefone,
+                  ),
+                  CampoTexto(
+                    controlador: _documento,
+                    rotulo: 'CPF ou CNPJ',
+                    icone: Icons.badge_outlined,
+                    dica: '000.000.000-00',
+                    habilitado: _podeEditar,
+                    teclado: TextInputType.number,
+                    formatadores: [cpfCnpjFormatter],
+                    validador: validarCpfCnpj,
+                  ),
+                  CampoTexto(
+                    controlador: _email,
+                    rotulo: 'E-mail',
+                    icone: Icons.mail_outline,
+                    dica: 'nome@exemplo.com',
+                    habilitado: _podeEditar,
+                    teclado: TextInputType.emailAddress,
+                    formatadores: [emailFormatter],
+                    validador: validarEmailCampo,
+                  ),
+                  CampoTexto(
+                    controlador: _endereco,
+                    rotulo: 'Endereço',
+                    icone: Icons.home_outlined,
+                    habilitado: _podeEditar,
+                    capitalizacao: TextCapitalization.words,
+                  ),
+                  CampoEscolha<String>(
+                    rotulo: 'Estado',
+                    icone: Icons.map_outlined,
+                    habilitado: _podeEditar,
+                    opcoes: opcoesEstados,
+                    valor: _estado,
+                    aoEscolher: (uf) => setState(() {
+                      if (uf != _estado) _cidade = null;
+                      _estado = uf;
+                    }),
+                    aoLimpar: () => setState(() {
+                      _estado = null;
+                      _cidade = null;
+                    }),
+                  ),
+                  CampoEscolha<String>(
+                    rotulo: _estado == null
+                        ? 'Cidade (escolha o estado primeiro)'
+                        : 'Cidade',
+                    icone: Icons.location_city_outlined,
+                    habilitado: _podeEditar && _estado != null,
+                    opcoes: opcoesCidades,
+                    valor: _cidade,
+                    aoEscolher: (c) => setState(() => _cidade = c),
+                    aoLimpar: () => setState(() => _cidade = null),
+                  ),
+                  CampoTexto(
+                    controlador: _observacoes,
+                    rotulo: 'Observações',
+                    icone: Icons.notes_outlined,
+                    linhas: 3,
+                    habilitado: _podeEditar,
+                  ),
                   if (_podeEditar)
                     FilledButton(
                         onPressed: _salvar, child: const Text('Salvar'))

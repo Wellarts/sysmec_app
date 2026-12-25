@@ -24,11 +24,19 @@ class RecebimentosPage extends ConsumerStatefulWidget {
 class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
   String _status = 'pendente';
 
-  Future<void> _baixar(Json r) {
-    return ref.read(armazemProvider).atualizar('recebimentos', r.str('id'), {
+  Future<void> _baixar(Json r) async {
+    final ok = await confirmar(context,
+        titulo: 'Confirmar o recebimento?',
+        mensagem:
+            '${formatarMoeda(r.inteiro('valor_centavos'))} entram no caixa hoje. '
+            'O administrador pode estornar depois.',
+        confirmacao: 'Receber');
+    if (!ok) return;
+    await ref.read(armazemProvider).atualizar('recebimentos', r.str('id'), {
       'status': 'recebido',
       'data_recebimento': dataSql(DateTime.now()),
     });
+    if (mounted) avisar(context, 'Recebimento registrado.');
   }
 
   Future<void> _estornar(Json r) async {
@@ -41,6 +49,7 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
     await ref
         .read(armazemProvider)
         .atualizar('recebimentos', r.str('id'), {'status': 'estornado'});
+    if (mounted) avisar(context, 'Recebimento estornado.');
   }
 
   @override
@@ -63,9 +72,8 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
 
     String origem(Json r) {
       final os = ordens[r.strN('os_id') ?? ''];
-      if (os != null) {
+      if (os != null)
         return 'OS ${os.strN('numero') == null ? 'nova' : '#${os.str('numero')}'}';
-      }
       final v = vendas[r.strN('venda_id') ?? ''];
       return v == null ? 'Venda' : 'Venda ${identificadorVenda(v)}';
     }
@@ -79,7 +87,7 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 900),
+        constraints: const BoxConstraints(maxWidth: double.infinity),
         child: Column(
           children: [
             Padding(

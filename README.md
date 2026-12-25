@@ -55,6 +55,10 @@ do limite), com as opções de tentar de novo ou descartar.
 
 ## Como rodar
 
+> **Nome do projeto:** `sysmec` (com “y”, e “c” no final). Use uma pasta chamada `sysmec_app` e
+> passe `--project-name sysmec` ao `flutter create`; assim o pacote, o executável do Windows e o
+> identificador do Android saem com o nome certo.
+
 Requisitos: Flutter 3.24 ou superior.
 
 ```bash

@@ -5,6 +5,7 @@ import '../../core/data/armazem.dart';
 import '../../core/ui/campos.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
+import '../../core/util/mascaras.dart';
 import '../auth/perfil.dart';
 
 /// Cadastro de mecânico e da sua regra de comissão.
@@ -44,7 +45,7 @@ class _MecanicoFormPageState extends ConsumerState<MecanicoFormPage> {
       final m = await armazem.obter('mecanicos', widget.mecanicoId!);
       if (m != null) {
         _nome.text = m.str('nome');
-        _telefone.text = m.str('telefone');
+        _telefone.text = formatarTelefone(m.str('telefone'));
         _especialidade.text = m.str('especialidade');
         _ativo = m.flag('ativo');
       }
@@ -139,7 +140,10 @@ class _MecanicoFormPageState extends ConsumerState<MecanicoFormPage> {
                   CampoTexto(
                       controlador: _telefone,
                       rotulo: 'Telefone',
-                      teclado: TextInputType.phone),
+                      dica: '(00) 00000-0000',
+                      teclado: TextInputType.phone,
+                      formatadores: [telefoneFormatter],
+                      validador: validarTelefone),
                   CampoTexto(
                       controlador: _especialidade, rotulo: 'Especialidade'),
                   SwitchListTile(

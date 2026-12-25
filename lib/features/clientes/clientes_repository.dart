@@ -58,6 +58,8 @@ class ClientesRepository {
     String? documento,
     String? email,
     String? endereco,
+    String? cidade,
+    String? estado,
     String? observacoes,
   }) async {
     final novo = id == null;
@@ -69,6 +71,8 @@ class ClientesRepository {
       'documento': _vazioParaNulo(documento),
       'email': _vazioParaNulo(email),
       'endereco': _vazioParaNulo(endereco),
+      'cidade': _vazioParaNulo(cidade),
+      'estado': _vazioParaNulo(estado),
       'observacoes': _vazioParaNulo(observacoes),
     };
 
@@ -83,6 +87,8 @@ class ClientesRepository {
               documento: Value(campos['documento'] as String?),
               email: Value(campos['email'] as String?),
               endereco: Value(campos['endereco'] as String?),
+              cidade: Value(campos['cidade'] as String?),
+              estado: Value(campos['estado'] as String?),
               observacoes: Value(campos['observacoes'] as String?),
             ),
           );

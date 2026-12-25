@@ -97,8 +97,6 @@ class _CompraPageState extends ConsumerState<CompraPage> {
     );
     final q = lerQuantidade(quantidade.text);
     final c = lerMoeda(custo.text);
-    quantidade.dispose();
-    custo.dispose();
     if (ok == true && q != null && c != null) {
       setState(() => _itens.add(_ItemCompra(pecaId, peca.str('nome'), q, c)));
     }
@@ -120,6 +118,14 @@ class _CompraPageState extends ConsumerState<CompraPage> {
       avisar(context, 'Adicione ao menos um item.');
       return;
     }
+    final total = _total;
+    final confirmou = await confirmar(context,
+        titulo: 'Registrar a compra?',
+        mensagem:
+            '${_itens.length} item(ns), total ${formatarMoeda(total)}. As peças entram no estoque '
+            'e a despesa é lançada. O administrador pode desfazer depois.',
+        confirmacao: 'Registrar');
+    if (!confirmou) return;
     setState(() => _salvando = true);
     try {
       await ref.read(supabaseProvider).rpc('registrar_compra', params: {
@@ -143,10 +149,9 @@ class _CompraPageState extends ConsumerState<CompraPage> {
     } on PostgrestException catch (e) {
       if (mounted) avisar(context, e.message);
     } catch (_) {
-      if (mounted) {
+      if (mounted)
         avisar(context,
             'Sem conexão: a compra precisa ser registrada com internet.');
-      }
     } finally {
       if (mounted) setState(() => _salvando = false);
     }

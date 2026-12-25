@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/tema_modo.dart';
 import '../../core/sync/status_sync.dart';
 import '../../core/sync/sync_providers.dart';
 import '../auth/perfil.dart';
+import '../auth/alterar_senha_page.dart';
 import '../auth/sair.dart';
+import '../../core/util/versao.dart';
 import '../clientes/cliente_form_page.dart';
 import '../ordens_servico/os_detalhe_page.dart';
 import '../ordens_servico/os_form_page.dart';
@@ -152,57 +155,118 @@ class _HomePageState extends ConsumerState<HomePage> {
   // --- desktop: menu lateral recolhível -----------------------------------
 
   Widget _menuLateral() {
-    return NavigationRail(
-      extended: _expandido,
-      minExtendedWidth: 232,
-      selectedIndex: _indice,
-      onDestinationSelected: _ir,
-      leading: Padding(
-        padding: const EdgeInsets.only(top: 8, bottom: 8),
-        child: Column(
-          children: [
-            IconButton(
-              icon: Icon(_expandido ? Icons.menu_open : Icons.menu),
-              tooltip: _expandido ? 'Recolher menu' : 'Expandir menu',
-              onPressed: () => setState(() => _expandido = !_expandido),
+    final cores = Theme.of(context).colorScheme;
+    final texto = Theme.of(context).textTheme;
+    final largura = _expandido ? 232.0 : 68.0;
+
+    Widget item(IconData icone, String rotulo, VoidCallback aoTocar,
+        {bool selecionado = false, Color? cor}) {
+      final corTexto = selecionado ? cores.onSecondaryContainer : cor;
+      final conteudo = _expandido
+          ? Row(children: [
+              Icon(icone, size: 22, color: corTexto),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(rotulo,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: texto.bodyMedium?.copyWith(
+                        color: corTexto,
+                        fontWeight:
+                            selecionado ? FontWeight.w700 : FontWeight.w500)),
+              ),
+            ])
+          : Center(child: Icon(icone, size: 22, color: corTexto));
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+        child: Tooltip(
+          message: _expandido ? '' : rotulo,
+          child: Material(
+            color: selecionado ? cores.secondaryContainer : Colors.transparent,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: aoTocar,
+              child: SizedBox(
+                height: 40,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: _expandido ? 14 : 0),
+                  child: conteudo,
+                ),
+              ),
             ),
-            const SizedBox(height: 8),
-            CircleAvatar(child: Text(_iniciais)),
-            if (_expandido) ...[
-              const SizedBox(height: 8),
-              Text(widget.perfil.nome,
-                  style: Theme.of(context).textTheme.titleSmall),
-              Text(widget.perfil.funcao.rotulo,
-                  style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ],
-        ),
-      ),
-      destinations: [
-        for (final d in _destinos)
-          NavigationRailDestination(icon: Icon(d.icone), label: Text(d.rotulo)),
-      ],
-      trailing: Expanded(
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: _expandido
-                ? TextButton.icon(
-                    onPressed: () => sair(context, ref),
-                    icon: const Icon(Icons.logout),
-                    label: const Text('Sair'),
-                  )
-                : IconButton(
-                    icon: const Icon(Icons.logout),
-                    tooltip: 'Sair',
-                    onPressed: () => sair(context, ref),
-                  ),
           ),
         ),
+      );
+    }
+
+    return SizedBox(
+      width: largura,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+            child: Row(
+              mainAxisAlignment: _expandido
+                  ? MainAxisAlignment.start
+                  : MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  icon: Icon(_expandido ? Icons.menu_open : Icons.menu),
+                  tooltip: _expandido ? 'Recolher menu' : 'Expandir menu',
+                  onPressed: () => setState(() => _expandido = !_expandido),
+                ),
+                if (_expandido) ...[
+                  CircleAvatar(radius: 16, child: Text(_iniciais)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(widget.perfil.nome,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: texto.titleSmall),
+                        Text(widget.perfil.funcao.rotulo,
+                            style: texto.bodySmall),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              children: [
+                for (final (i, d) in _destinos.indexed)
+                  item(d.icone, d.rotulo, () => _ir(i),
+                      selecionado: i == _indice),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          const SizedBox(height: 4),
+          item(Icons.brightness_6_outlined, 'Aparência',
+              () => escolherTema(context),
+              cor: cores.primary),
+          item(Icons.key_outlined, 'Alterar senha', _alterarSenha,
+              cor: cores.primary),
+          item(Icons.logout, 'Sair', () => sair(context, ref),
+              cor: cores.primary),
+          if (_expandido)
+            const Padding(
+                padding: EdgeInsets.fromLTRB(0, 4, 0, 10),
+                child: TextoVersao()),
+          if (!_expandido) const SizedBox(height: 10),
+        ],
       ),
     );
   }
+
+  void _alterarSenha() => Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => const AlterarSenhaPage()));
 
   // --- celular: gaveta e barra inferior -----------------------------------
 
@@ -261,6 +325,29 @@ class _HomePageState extends ConsumerState<HomePage> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: ListTile(
+            leading: const Icon(Icons.brightness_6_outlined),
+            title: const Text('Aparência'),
+            subtitle: Text(rotuloTema(ref.watch(temaModoProvider))),
+            onTap: () {
+              _chave.currentState?.closeDrawer();
+              escolherTema(context);
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: ListTile(
+            leading: const Icon(Icons.key_outlined),
+            title: const Text('Alterar senha'),
+            onTap: () {
+              _chave.currentState?.closeDrawer();
+              _alterarSenha();
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: ListTile(
             leading: const Icon(Icons.logout),
             title: const Text('Sair'),
             onTap: () {
@@ -268,6 +355,10 @@ class _HomePageState extends ConsumerState<HomePage> {
               sair(context, ref);
             },
           ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(28, 8, 28, 16),
+          child: TextoVersao(alinhamento: TextAlign.start),
         ),
       ],
     );

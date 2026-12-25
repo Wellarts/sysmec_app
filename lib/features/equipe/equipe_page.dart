@@ -15,6 +15,7 @@ import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
 import 'mecanico_form_page.dart';
+import 'senha_usuario.dart';
 
 /// Equipe (somente admin): mecânicos e suas comissões, usuários e convites.
 class EquipePage extends ConsumerWidget {
@@ -28,7 +29,7 @@ class EquipePage extends ConsumerWidget {
       length: 3,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900),
+          constraints: const BoxConstraints(maxWidth: double.infinity),
           child: Column(
             children: [
               const TabBar(tabs: [
@@ -189,6 +190,13 @@ class _UsuariosTab extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (!eu)
+                IconButton(
+                  icon: const Icon(Icons.key_outlined),
+                  tooltip: 'Alterar senha',
+                  onPressed: () => definirSenhaDeUsuario(context, ref,
+                      usuarioId: u.str('id'), nome: u.str('nome')),
+                ),
               Switch(
                 value: u.flag('ativo'),
                 onChanged: eu
@@ -328,10 +336,9 @@ class _ConviteSheetState extends ConsumerState<_ConviteSheet> {
     } on PostgrestException catch (e) {
       if (mounted) avisar(context, e.message);
     } catch (_) {
-      if (mounted) {
+      if (mounted)
         avisar(
             context, 'Sem conexão: o convite precisa ser criado com internet.');
-      }
     } finally {
       if (mounted) setState(() => _salvando = false);
     }

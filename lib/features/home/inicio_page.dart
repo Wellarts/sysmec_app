@@ -6,7 +6,7 @@ import '../../core/sync/sync_providers.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
-import '../clientes/clientes_repository.dart';
+import '../ordens_servico/os_abertas_page.dart';
 import 'modulos.dart';
 
 /// Tela inicial: saudação, cartão de resumo, indicadores, grade de módulos e
@@ -46,7 +46,6 @@ class InicioPage extends ConsumerWidget {
     final fila = ref.watch(outboxProvider).valueOrNull ?? const [];
     final pendentes = fila.where((i) => i.status == 'pendente').length;
     final erros = fila.where((i) => i.status == 'erro').length;
-    final totalClientes = ref.watch(totalClientesProvider).valueOrNull;
     final osEmAberto = lerTabela(ref, 'ordens_servico')
         .where((o) =>
             o.str('status') != 'entregue' && o.str('status') != 'cancelada')
@@ -70,7 +69,7 @@ class InicioPage extends ConsumerWidget {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 900),
+        constraints: const BoxConstraints(maxWidth: double.infinity),
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
@@ -108,7 +107,9 @@ class InicioPage extends ConsumerWidget {
                   end: Alignment.bottomRight,
                   colors: [
                     esquema.primary,
-                    Color.lerp(esquema.primary, Colors.black, 0.28)!
+                    esquema.brightness == Brightness.dark
+                        ? const Color(0xFFE0903A)
+                        : Color.lerp(esquema.primary, Colors.black, 0.28)!
                   ],
                 ),
               ),
@@ -137,26 +138,13 @@ class InicioPage extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
 
-            // Indicadores
-            Row(
-              children: [
-                Expanded(
-                  child: _Indicador(
-                    icone: Icons.people_alt_outlined,
-                    valor: totalClientes?.toString() ?? '–',
-                    rotulo: 'Clientes',
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _Indicador(
-                    icone: Icons.build_outlined,
-                    valor: '$osEmAberto',
-                    rotulo: 'OS em aberto',
-                    destaque: true,
-                  ),
-                ),
-              ],
+            // Indicador: OS em aberto (largura total) -> lista das OS em aberto
+            _Indicador(
+              icone: Icons.build_outlined,
+              valor: '$osEmAberto',
+              rotulo: 'OS em aberto',
+              aoTocar: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => OsAbertasPage(perfil: perfil))),
             ),
             const SizedBox(height: 20),
 
@@ -166,7 +154,7 @@ class InicioPage extends ConsumerWidget {
                     texto.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 12),
             LayoutBuilder(builder: (context, restricoes) {
-              final colunas = (restricoes.maxWidth / 104).floor().clamp(3, 8);
+              final colunas = (restricoes.maxWidth / 112).floor().clamp(3, 14);
               return GridView.count(
                 crossAxisCount: colunas,
                 shrinkWrap: true,
@@ -225,34 +213,30 @@ class _Indicador extends StatelessWidget {
     required this.icone,
     required this.valor,
     required this.rotulo,
-    this.destaque = false,
+    this.aoTocar,
   });
 
   final IconData icone;
   final String valor;
   final String rotulo;
-  final bool destaque;
+  final VoidCallback? aoTocar;
 
   @override
   Widget build(BuildContext context) {
     final esquema = Theme.of(context).colorScheme;
     final texto = Theme.of(context).textTheme;
     return Cartao(
+      onTap: aoTocar,
       child: Row(
         children: [
           Container(
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: destaque
-                  ? esquema.tertiaryContainer
-                  : esquema.primaryContainer,
+              color: esquema.primaryContainer,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(icone,
-                color: destaque
-                    ? esquema.onTertiaryContainer
-                    : esquema.onPrimaryContainer),
+            child: Icon(icone, color: esquema.primary),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -268,6 +252,7 @@ class _Indicador extends StatelessWidget {
               ],
             ),
           ),
+          if (aoTocar != null) const Icon(Icons.chevron_right),
         ],
       ),
     );
@@ -298,15 +283,10 @@ class _ModuloTile extends StatelessWidget {
               width: 48,
               height: 48,
               decoration: BoxDecoration(
-                color: destaque
-                    ? esquema.tertiaryContainer
-                    : esquema.primaryContainer,
+                color: esquema.primaryContainer,
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: Icon(modulo.icone,
-                  color: destaque
-                      ? esquema.onTertiaryContainer
-                      : esquema.onPrimaryContainer),
+              child: Icon(modulo.icone, color: esquema.primary),
             ),
             const SizedBox(height: 8),
             Text(

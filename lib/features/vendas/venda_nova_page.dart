@@ -32,8 +32,8 @@ class _Pagamento {
 }
 
 /// Venda de balcão: carrinho de peças, cliente opcional, desconto e pagamentos.
-/// Tudo é gravado na ordem certa (venda aberta, itens, desconto, recebimentos e,
-/// por fim, conclusão), para o servidor validar e dar baixa no estoque.
+/// Tudo vai ao servidor em uma única operação (registrar_venda), que valida e dá
+/// baixa no estoque; se ele recusar, nada da venda fica gravado.
 class VendaNovaPage extends ConsumerStatefulWidget {
   const VendaNovaPage({super.key, required this.perfil});
 
@@ -130,8 +130,6 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
     );
     final q = lerQuantidade(quantidade.text);
     final p = lerMoeda(preco.text);
-    quantidade.dispose();
-    preco.dispose();
     if (ok == true && q != null) {
       setState(() {
         item.quantidade = q;
@@ -168,59 +166,88 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
         ],
       ),
     );
-    controlador.dispose();
     if (valor == null || valor <= 0) return;
     setState(() => _pagamentos
         .add(_Pagamento(forma, valor > _restante ? _restante : valor)));
   }
 
-  Future<void> _concluir() async {
+  /// Usa o saldo atual da peça: a do carrinho é uma cópia de quando foi adicionada.
+  bool _semEstoque(_ItemCarrinho i, Map<String, Json> pecas) =>
+      i.quantidade > disponivel(pecas[i.peca.str('id')] ?? i.peca);
+
+  Future<void> _concluir(
+      Map<String, Json> pecas, List<Json> parametros) async {
     if (_itens.isEmpty) return avisar(context, 'Adicione ao menos uma peça.');
-    if (_restante != 0) {
+    if (_restante != 0)
       return avisar(context, 'Os pagamentos precisam somar o total da venda.');
+    final falta = _itens.where((i) => _semEstoque(i, pecas)).firstOrNull;
+    if (falta != null &&
+        !parametroLigado(parametros, 'estoque.permitir_saldo_negativo')) {
+      return avisar(context,
+          'Estoque disponível insuficiente para "${falta.peca.str('nome')}".');
     }
     if (_pagamentos.any((p) => p.forma == 'fiado') && _clienteId == null) {
       return avisar(context, 'Venda no fiado exige cliente.');
     }
+    final confirmou = await confirmar(context,
+        titulo: 'Concluir a venda?',
+        mensagem:
+            'As peças saem do estoque e os recebimentos são lançados. '
+            'O administrador pode cancelar a venda depois.',
+        confirmacao: 'Concluir venda');
+    if (!confirmou) return;
     setState(() => _salvando = true);
     final armazem = ref.read(armazemProvider);
     final oficinaId = widget.perfil.oficinaId;
-    final desconto = _descontoCentavos;
     try {
-      final vendaId = await armazem.emLote(() async {
-        final id = await armazem.inserir('vendas', {
-          'oficina_id': oficinaId,
-          'cliente_id': _clienteId,
-          'status': 'aberta',
-        });
-        for (final i in _itens) {
-          await armazem.inserir('venda_itens', {
-            'oficina_id': oficinaId,
-            'venda_id': id,
+      final vendaId = armazem.novoId();
+      final itens = [
+        for (final i in _itens)
+          {
+            'id': armazem.novoId(),
             'peca_id': i.peca.str('id'),
             'quantidade': i.quantidade,
             'preco_unitario_centavos': i.preco,
             'desconto_centavos': 0,
-          });
-        }
-        if (desconto > 0) {
-          await armazem
-              .atualizar('vendas', id, {'desconto_centavos': desconto});
-        }
-        for (final p in _pagamentos) {
-          await armazem.inserir('recebimentos', {
-            'oficina_id': oficinaId,
-            'venda_id': id,
+          }
+      ];
+      final recebimentos = [
+        for (final p in _pagamentos)
+          {
+            'id': armazem.novoId(),
             'forma': p.forma,
             'valor_centavos': p.valor,
             'parcelas': 1,
             'status': p.forma == 'fiado' ? 'pendente' : 'recebido',
-          });
-        }
-        await armazem.atualizar('vendas', id, {'status': 'concluida'});
-        return id;
-      });
+          }
+      ];
+      final venda = {
+        'id': vendaId,
+        'cliente_id': _clienteId,
+        'desconto_centavos': _descontoCentavos,
+      };
+      final vinculo = {'oficina_id': oficinaId, 'venda_id': vendaId};
+      await armazem.executar(
+        'registrar_venda',
+        {
+          'p_venda': {...venda, 'itens': itens, 'recebimentos': recebimentos}
+        },
+        registros: [
+          (
+            'vendas',
+            {
+              ...venda,
+              'oficina_id': oficinaId,
+              'status': 'concluida',
+              'created_at': DateTime.now().toUtc().toIso8601String(),
+            }
+          ),
+          for (final i in itens) ('venda_itens', {...i, ...vinculo}),
+          for (final r in recebimentos) ('recebimentos', {...r, ...vinculo}),
+        ],
+      );
       if (!mounted) return;
+      avisar(context, 'Venda registrada.');
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
             builder: (_) =>
@@ -235,6 +262,9 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
   Widget build(BuildContext context) {
     final pecas =
         lerTabela(ref, 'pecas').where((p) => p.flag('ativo')).toList();
+    final pecasPorId = porId(pecas);
+    final parametros = lerTabela(ref, 'parametros');
+    final fiado = parametroLigado(parametros, 'financeiro.permitir_fiado');
     final clientes = lerClientes(ref);
     final texto = Theme.of(context).textTheme;
     final esquema = Theme.of(context).colorScheme;
@@ -243,7 +273,7 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
       appBar: AppBar(title: const Text('Nova venda')),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900),
+          constraints: const BoxConstraints(maxWidth: double.infinity),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
@@ -277,7 +307,7 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
                                     '${formatarQuantidade(i.quantidade)} x ${formatarMoeda(i.preco)}',
                                     style: texto.bodySmall?.copyWith(
                                         color: esquema.onSurfaceVariant)),
-                                if (i.quantidade > disponivel(i.peca))
+                                if (_semEstoque(i, pecasPorId))
                                   const Padding(
                                     padding: EdgeInsets.only(top: 4),
                                     child: Etiqueta(
@@ -334,7 +364,8 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final f in formasPagamento)
+                  for (final f
+                      in formasPagamento.where((f) => f != 'fiado' || fiado))
                     GestureDetector(
                       onLongPress:
                           _restante > 0 ? () => _pagarParcial(f) : null,
@@ -371,7 +402,7 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
               FilledButton.icon(
                 onPressed: (_salvando || _itens.isEmpty || _restante != 0)
                     ? null
-                    : _concluir,
+                    : () => _concluir(pecasPorId, parametros),
                 icon: _salvando
                     ? const SizedBox(
                         height: 18,

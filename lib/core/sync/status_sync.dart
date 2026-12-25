@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../database/app_database.dart';
 import '../providers.dart';
 import '../ui/campos.dart';
 import 'sync_providers.dart';
@@ -18,6 +19,7 @@ const _rotulosTabela = {
   'venda_devolucao_itens': 'Item devolvido',
   'recebimentos': 'Recebimento',
   'pagamentos': 'Despesa',
+  'categorias_despesa': 'Categoria de despesa',
   'fechamentos_caixa': 'Fechamento de caixa',
   'mecanicos': 'Mecânico',
   'comissao_regras': 'Regra de comissão',
@@ -32,6 +34,20 @@ class StatusSync extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Avisa na hora em que o servidor recusa algo, em qualquer tela.
+    ref.listen(outboxProvider, (antes, agora) {
+      final conhecidos = {
+        for (final i in antes?.valueOrNull ?? const <ItemOutbox>[])
+          if (i.status == 'erro') i.id
+      };
+      final novo = (agora.valueOrNull ?? const <ItemOutbox>[])
+          .where((i) => i.status == 'erro' && !conhecidos.contains(i.id))
+          .firstOrNull;
+      if (antes?.valueOrNull != null && novo != null) {
+        avisar(context,
+            'Não foi possível salvar: ${_rotulosTabela[novo.tabela] ?? novo.tabela}. ${novo.erro}');
+      }
+    });
     final fila = ref.watch(outboxProvider).valueOrNull ?? const [];
     final pendentes = fila.where((i) => i.status == 'pendente').length;
     final erros = fila.where((i) => i.status == 'erro').length;
@@ -108,7 +124,7 @@ class PainelSync extends ConsumerWidget {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(
-                    '${_rotulosTabela[item.tabela] ?? item.tabela} (${item.operacao == 'insert' ? 'novo' : 'alteração'})'),
+                    '${_rotulosTabela[item.tabela] ?? item.tabela} (${item.operacao == 'update' ? 'alteração' : 'novo'})'),
                 subtitle: Text(item.erro ?? 'Erro desconhecido'),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -124,7 +140,15 @@ class PainelSync extends ConsumerWidget {
                     IconButton(
                       icon: const Icon(Icons.delete_outline),
                       tooltip: 'Descartar',
-                      onPressed: () => db.descartarOutbox(item.id),
+                      onPressed: () async {
+                        try {
+                          await ref.read(syncEngineProvider).descartar(item);
+                        } catch (_) {
+                          if (context.mounted) {
+                            avisar(context, 'Conecte-se à internet para descartar.');
+                          }
+                        }
+                      },
                     ),
                   ],
                 ),
