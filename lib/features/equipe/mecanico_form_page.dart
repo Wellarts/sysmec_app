@@ -131,6 +131,7 @@ class _MecanicoFormPageState extends ConsumerState<MecanicoFormPage> {
       body: _carregando
           ? const Center(child: CircularProgressIndicator())
           : Form(
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
               key: _chave,
               child: ListView(
                 padding: const EdgeInsets.all(16),

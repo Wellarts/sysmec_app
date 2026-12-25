@@ -95,6 +95,7 @@ class _AlterarSenhaPageState extends ConsumerState<AlterarSenhaPage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: Form(
+            autovalidateMode: AutovalidateMode.onUserInteractionIfError,
             key: _form,
             child: ListView(
               padding: const EdgeInsets.all(20),

@@ -113,6 +113,7 @@ class _RedefinirSenhaPageState extends ConsumerState<RedefinirSenhaPage> {
           'Enviamos um código para ${widget.email}. Digite-o abaixo e escolha a nova senha.',
       mostrarVoltar: true,
       child: Form(
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         key: _form,
         child: Column(
           mainAxisSize: MainAxisSize.min,

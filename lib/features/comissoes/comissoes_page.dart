@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
+import '../../core/data/consultas.dart';
 import '../../core/providers.dart';
 import '../../core/sync/sync_providers.dart';
 import '../../core/ui/campos.dart';
@@ -11,6 +12,7 @@ import '../../core/ui/desfazer.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/calculos.dart';
+import '../../core/util/erros.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
@@ -41,7 +43,7 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
       ref.read(syncEngineProvider).sincronizar();
       if (mounted) avisar(context, sucesso);
     } on PostgrestException catch (e) {
-      if (mounted) avisar(context, e.message);
+      if (mounted) avisar(context, mensagemServidor(e));
     } catch (_) {
       if (mounted)
         avisar(context, 'Sem conexão: esta ação precisa de internet.');
@@ -76,9 +78,9 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
     if (feito && mounted) setState(_selecionadas.clear);
   }
 
-  Future<void> _reabrirFechamento(
+  Future<void> _reabrirFechamento(List<Json> todos,
       Map<String, Json> mecanicos, Map<String, Json> usuarios) async {
-    final fechamentos = [...lerTabela(ref, 'fechamentos_comissao')]
+    final fechamentos = [...todos]
       ..sort((a, b) => b.str('periodo_fim').compareTo(a.str('periodo_fim')));
     if (fechamentos.isEmpty) {
       avisar(context, 'Não há fechamentos para reabrir.');
@@ -112,10 +114,11 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
         sucesso: 'Fechamento reaberto.');
   }
 
-  Future<void> _fechar(List<Json> comissoes, Map<String, Json> mecanicos,
-      Map<String, Json> usuarios) async {
+  Future<void> _fechar(String? periodo, List<Json> comissoes, List<Json> contas,
+      Map<String, Json> mecanicos, Map<String, Json> usuarios) async {
     final prontas = comissoes.where((c) =>
-        c.str('status') == 'aprovada' && c.strN('fechamento_id') == null);
+        c.str('status') == 'aprovada' && c.strN('fechamento_id') == null)
+        .toList();
     final beneficiarios = <String, String>{};
     for (final c in prontas) {
       final m = c.strN('beneficiario_mecanico_id');
@@ -129,13 +132,17 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
       avisar(context, 'Não há comissões aprovadas para fechar.');
       return;
     }
-    final contas = lerTabela(ref, 'contas_financeiras')
-        .where((c) => c.flag('ativa'))
-        .toList();
     final r = await showDialog<_ParamsFechamento>(
       context: context,
       builder: (_) =>
-          _FecharDialog(beneficiarios: beneficiarios, contas: contas),
+          _FecharDialog(
+              beneficiarios: beneficiarios,
+              contas: contas,
+              sugerir: (b) => periodoFechamento(
+                  periodo,
+                  prontas.where((c) =>
+                      'm:${c.strN('beneficiario_mecanico_id')}' == b ||
+                      'u:${c.strN('beneficiario_usuario_id')}' == b))),
     );
     if (r == null) return;
     await _rpc(
@@ -154,10 +161,21 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
   @override
   Widget build(BuildContext context) {
     final todas = lerTabela(ref, 'comissoes');
+    final periodo = parametroValor(
+        lerTabela(ref, 'parametros'), 'comissao.periodo_fechamento');
     final mecanicos = porId(lerTabela(ref, 'mecanicos'));
     final usuarios = porId(lerTabela(ref, 'usuarios'));
     final ordens = porId(lerTabela(ref, 'ordens_servico'));
     final vendas = porId(lerTabela(ref, 'vendas'));
+    // Lidas aqui, e não no toque do botão: na primeira leitura a tabela ainda
+    // está carregando e viria vazia.
+    final fechamentos =
+        _admin ? lerTabela(ref, 'fechamentos_comissao') : const <Json>[];
+    final contas = _admin
+        ? lerTabela(ref, 'contas_financeiras')
+            .where((c) => c.flag('ativa'))
+            .toList()
+        : const <Json>[];
     final esquema = Theme.of(context).colorScheme;
     final texto = Theme.of(context).textTheme;
 
@@ -245,7 +263,8 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
                       FilledButton.tonalIcon(
                         onPressed: _ocupado
                             ? null
-                            : () => _fechar(todas, mecanicos, usuarios),
+                            : () => _fechar(
+                                periodo, todas, contas, mecanicos, usuarios),
                         icon: const Icon(Icons.lock_clock_outlined),
                         label: const Text('Fechar período e pagar'),
                       ),
@@ -262,7 +281,8 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
                       OutlinedButton.icon(
                         onPressed: _ocupado
                             ? null
-                            : () => _reabrirFechamento(mecanicos, usuarios),
+                            : () => _reabrirFechamento(
+                                fechamentos, mecanicos, usuarios),
                         icon: const Icon(Icons.undo),
                         label: const Text('Reabrir um fechamento'),
                       ),
@@ -349,21 +369,41 @@ class _ParamsFechamento {
 }
 
 class _FecharDialog extends StatefulWidget {
-  const _FecharDialog({required this.beneficiarios, required this.contas});
+  const _FecharDialog(
+      {required this.beneficiarios,
+      required this.contas,
+      required this.sugerir});
 
   final Map<String, String> beneficiarios;
   final List<Json> contas;
+
+  /// Período sugerido para o beneficiário escolhido.
+  final ({DateTime inicio, DateTime fim}) Function(String beneficiario) sugerir;
 
   @override
   State<_FecharDialog> createState() => _FecharDialogState();
 }
 
 class _FecharDialogState extends State<_FecharDialog> {
-  String? _beneficiario;
+  // Com um só beneficiário, ele já vem escolhido.
+  late String? _beneficiario = widget.beneficiarios.length == 1
+      ? widget.beneficiarios.keys.first
+      : null;
   String? _conta;
-  late DateTime _inicio =
-      DateTime(DateTime.now().year, DateTime.now().month, 1);
-  DateTime _fim = DateTime.now();
+  late DateTime _inicio;
+  late DateTime _fim;
+
+  @override
+  void initState() {
+    super.initState();
+    _sugerir();
+  }
+
+  void _sugerir() {
+    final p = widget.sugerir(_beneficiario ?? '');
+    _inicio = p.inicio;
+    _fim = p.fim;
+  }
 
   Future<void> _data(bool inicio) async {
     final hoje = DateTime.now();
@@ -393,7 +433,10 @@ class _FecharDialogState extends State<_FecharDialog> {
                   Opcao(e.key, e.value)
               ],
               valor: _beneficiario,
-              aoEscolher: (v) => setState(() => _beneficiario = v),
+              aoEscolher: (v) => setState(() {
+                _beneficiario = v;
+                _sugerir();
+              }),
             ),
             InkWell(
               onTap: () => _data(true),

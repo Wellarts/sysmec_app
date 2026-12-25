@@ -70,8 +70,9 @@ class _ClientesPageState extends ConsumerState<ClientesPage> {
                 child: clientes.when(
                   loading: () =>
                       const Center(child: CircularProgressIndicator()),
-                  error: (e, _) =>
-                      Center(child: Text('Erro ao ler clientes: $e')),
+                  error: (_, __) => const Center(
+                      child:
+                          Text('Não foi possível abrir a lista de clientes.')),
                   data: (lista) => lista.isEmpty
                       ? Center(
                           child: Column(

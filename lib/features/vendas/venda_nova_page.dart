@@ -102,6 +102,7 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
       builder: (ctx) => AlertDialog(
         title: Text(item.peca.str('nome')),
         content: Form(
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
           key: chave,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -180,6 +181,9 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
     if (_itens.isEmpty) return avisar(context, 'Adicione ao menos uma peça.');
     if (_restante != 0)
       return avisar(context, 'Os pagamentos precisam somar o total da venda.');
+    final aviso = avisoDesconto(parametros, 'venda.desconto_maximo_percentual',
+        admin: _admin, bruto: _subtotal, desconto: _descontoCentavos);
+    if (aviso != null) return avisar(context, aviso);
     final falta = _itens.where((i) => _semEstoque(i, pecas)).firstOrNull;
     if (falta != null &&
         !parametroLigado(parametros, 'estoque.permitir_saldo_negativo')) {
@@ -264,7 +268,6 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
         lerTabela(ref, 'pecas').where((p) => p.flag('ativo')).toList();
     final pecasPorId = porId(pecas);
     final parametros = lerTabela(ref, 'parametros');
-    final fiado = parametroLigado(parametros, 'financeiro.permitir_fiado');
     final clientes = lerClientes(ref);
     final texto = Theme.of(context).textTheme;
     final esquema = Theme.of(context).colorScheme;
@@ -364,8 +367,7 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final f
-                      in formasPagamento.where((f) => f != 'fiado' || fiado))
+                  for (final f in formasAceitas(parametros))
                     GestureDetector(
                       onLongPress:
                           _restante > 0 ? () => _pagarParcial(f) : null,

@@ -10,7 +10,9 @@ import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/documento_pdf.dart';
 import '../../core/ui/selecionar.dart';
+import '../../core/util/busca.dart';
 import '../../core/util/calculos.dart';
+import '../../core/util/erros.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
@@ -69,7 +71,7 @@ class _MecanicosTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final mecanicos = [...lerTabela(ref, 'mecanicos')]..sort((a, b) =>
-        a.str('nome').toLowerCase().compareTo(b.str('nome').toLowerCase()));
+        normalizar(a.str('nome')).compareTo(normalizar(b.str('nome'))));
     final regras = {
       for (final r in lerTabela(ref, 'comissao_regras')) r.str('mecanico_id'): r
     };
@@ -137,7 +139,7 @@ class _UsuariosTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final usuarios = [...lerTabela(ref, 'usuarios')]..sort((a, b) =>
-        a.str('nome').toLowerCase().compareTo(b.str('nome').toLowerCase()));
+        normalizar(a.str('nome')).compareTo(normalizar(b.str('nome'))));
     final texto = Theme.of(context).textTheme;
     final esquema = Theme.of(context).colorScheme;
 
@@ -334,7 +336,7 @@ class _ConviteSheetState extends ConsumerState<_ConviteSheet> {
       ref.read(syncEngineProvider).sincronizar();
       if (mounted) setState(() => _codigo = linha['codigo'] as String?);
     } on PostgrestException catch (e) {
-      if (mounted) avisar(context, e.message);
+      if (mounted) avisar(context, mensagemServidor(e));
     } catch (_) {
       if (mounted)
         avisar(
@@ -405,7 +407,7 @@ class _ConviteSheetState extends ConsumerState<_ConviteSheet> {
                     rotulo: 'Formato',
                     opcoes: const [
                       Opcao('codigo', 'Código curto'),
-                      Opcao('link', 'Token longo (link)')
+                      Opcao('link', 'Código longo (link)')
                     ],
                     valor: _modo,
                     aoEscolher: (v) => setState(() => _modo = v),

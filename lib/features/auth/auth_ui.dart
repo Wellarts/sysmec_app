@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/tema.dart';
 import '../../core/ui/logo.dart';
+import '../../core/util/erros.dart';
 import '../../core/util/versao.dart';
 
 /// Moldura das telas de acesso: fundo em degradê, marca no topo e um cartão
@@ -269,6 +270,9 @@ class BotaoPrincipal extends StatelessWidget {
 
 /// Traduz erros de autenticação e de rede para mensagens claras.
 String mensagemErroAuth(Object erro) {
+  if (erro is AuthRetryableFetchException) {
+    return 'Não foi possível conectar. Verifique a internet.';
+  }
   if (erro is AuthException) {
     final m = erro.message.toLowerCase();
     if (m.contains('invalid login')) return 'E-mail ou senha incorretos.';
@@ -281,12 +285,28 @@ String mensagemErroAuth(Object erro) {
     if (m.contains('password') && m.contains('characters')) {
       return 'A senha precisa ter pelo menos 6 caracteres.';
     }
-    if (m.contains('rate limit')) {
+    if (m.contains('different from the old')) {
+      return 'A nova senha deve ser diferente da atual.';
+    }
+    if (m.contains('weak') || m.contains('pwned') || m.contains('leaked')) {
+      return 'Esta senha é fácil de adivinhar. Escolha outra.';
+    }
+    if (m.contains('expired') || m.contains('invalid') && m.contains('token')) {
+      return 'Código inválido ou vencido. Peça um novo código.';
+    }
+    if (m.contains('email') && m.contains('invalid')) {
+      return 'E-mail inválido. Confira o endereço.';
+    }
+    if (m.contains('user not found')) return 'Usuário não encontrado.';
+    if (m.contains('session')) {
+      return 'Sua sessão expirou. Entre de novo.';
+    }
+    if (m.contains('rate limit') || m.contains('security purposes')) {
       return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
     }
-    return erro.message;
+    return 'Não foi possível concluir. Tente de novo em alguns minutos.';
   }
-  if (erro is PostgrestException) return erro.message;
+  if (erro is PostgrestException) return mensagemServidor(erro);
   return 'Não foi possível conectar. Verifique a internet.';
 }
 

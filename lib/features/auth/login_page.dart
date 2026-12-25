@@ -89,6 +89,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       titulo: 'Bem-vindo de volta',
       subtitulo: 'Entre com o seu e-mail e senha.',
       child: Form(
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         key: _form,
         child: Column(
           mainAxisSize: MainAxisSize.min,

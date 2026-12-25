@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/providers.dart';
+import '../../core/sync/envio_desativado.dart';
 import 'perfil.dart';
 
 final authStateProvider = StreamProvider<AuthState>((ref) {
@@ -23,6 +24,16 @@ final usuarioIdProvider = Provider<String?>((ref) {
   return ref.watch(supabaseProvider).auth.currentUser?.id;
 });
 
+/// O usuário pertence a uma oficina, mas o administrador o desativou.
+class AcessoDesativado implements Exception {
+  const AcessoDesativado({required this.oficina, this.prazoAte});
+
+  final String oficina;
+
+  /// Até quando ele pode entregar o que ficou no aparelho.
+  final DateTime? prazoAte;
+}
+
 /// Perfil do usuário: função e oficina. Sem linha em `usuarios` = ainda não
 /// pertence a uma oficina (vai para o onboarding). Guarda cópia local para o
 /// app abrir sem internet.
@@ -38,11 +49,21 @@ final perfilProvider = FutureProvider<Perfil?>((ref) async {
         .eq('id', usuarioId)
         .maybeSingle();
     if (linha == null) {
+      final situacao = await buscarSituacao(client);
       await db.removerPerfilCache();
+      if (situacao != null && situacao['ativo'] == false) {
+        throw AcessoDesativado(
+          oficina: situacao['oficina'] as String? ?? 'oficina',
+          prazoAte:
+              DateTime.tryParse(situacao['prazo_ate'] as String? ?? ''),
+        );
+      }
       return null;
     }
-    await db.salvarPerfilCache(jsonEncode(linha));
+    await db.atualizarPerfil(linha);
     return Perfil.fromJson(linha);
+  } on AcessoDesativado {
+    rethrow;
   } catch (_) {
     final cache = await db.lerPerfilCache();
     if (cache != null) {

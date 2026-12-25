@@ -45,6 +45,16 @@ double? lerNumeroComSinal(String texto) {
   return (v * 1000).round() / 1000;
 }
 
+/// Quilometragem ou horas de uso, zero ou mais. Aceita "45.000" e "45000,5".
+double? lerMedidor(String texto) {
+  var t = texto.trim();
+  if (RegExp(r'^\d{1,3}(\.\d{3})+(,\d+)?$').hasMatch(t)) {
+    t = t.replaceAll('.', '');
+  }
+  final v = lerNumeroComSinal(t);
+  return v == null || v < 0 ? null : v;
+}
+
 /// Percentual entre 0 e 100.
 double? lerPercentual(String texto) {
   final t = texto.trim().replaceAll(',', '.').replaceAll('%', '');

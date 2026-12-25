@@ -6,7 +6,7 @@ import '../providers.dart';
 import '../ui/campos.dart';
 import 'sync_providers.dart';
 
-const _rotulosTabela = {
+const rotulosTabela = {
   'clientes': 'Cliente',
   'veiculos': 'Veículo',
   'ordens_servico': 'Ordem de serviço',
@@ -45,7 +45,7 @@ class StatusSync extends ConsumerWidget {
           .firstOrNull;
       if (antes?.valueOrNull != null && novo != null) {
         avisar(context,
-            'Não foi possível salvar: ${_rotulosTabela[novo.tabela] ?? novo.tabela}. ${novo.erro}');
+            'Não foi possível salvar: ${rotulosTabela[novo.tabela] ?? novo.tabela}. ${novo.erro}');
       }
     });
     final fila = ref.watch(outboxProvider).valueOrNull ?? const [];
@@ -124,7 +124,7 @@ class PainelSync extends ConsumerWidget {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(
-                    '${_rotulosTabela[item.tabela] ?? item.tabela} (${item.operacao == 'update' ? 'alteração' : 'novo'})'),
+                    '${rotulosTabela[item.tabela] ?? item.tabela} (${item.operacao == 'update' ? 'alteração' : 'novo'})'),
                 subtitle: Text(item.erro ?? 'Erro desconhecido'),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,

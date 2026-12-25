@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/providers.dart';
+import '../../core/util/erros.dart';
 import '../auth/senha_regras.dart';
 
 /// Administrador define uma nova senha para um usuário da oficina.
@@ -40,7 +41,7 @@ Future<void> definirSenhaDeUsuario(
           setSt(() {
             salvando = false;
             erro = e is PostgrestException
-                ? e.message
+                ? mensagemServidor(e)
                 : 'Não foi possível conectar. Verifique a internet.';
           });
         }
@@ -51,6 +52,7 @@ Future<void> definirSenhaDeUsuario(
         content: SizedBox(
           width: 380,
           child: Form(
+            autovalidateMode: AutovalidateMode.onUserInteractionIfError,
             key: form,
             child: Column(
               mainAxisSize: MainAxisSize.min,

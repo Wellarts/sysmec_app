@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/sync/sync_providers.dart';
+import '../../core/util/busca.dart';
 
 /// Acesso aos clientes: lê do banco local e grava local + fila de envio.
 class ClientesRepository {
@@ -21,17 +22,14 @@ class ClientesRepository {
 
   Stream<List<Cliente>> observar([String busca = '']) {
     final consulta = _db.select(_db.clientes)
-      ..where((c) => c.deletedAt.isNull())
-      ..orderBy([(c) => OrderingTerm.asc(c.nome)]);
-    final termo = busca.trim();
-    if (termo.isNotEmpty) {
-      final padrao = '%$termo%';
-      consulta.where((c) =>
-          c.nome.like(padrao) |
-          c.telefone.like(padrao) |
-          c.whatsapp.like(padrao));
-    }
-    return consulta.watch();
+      ..where((c) => c.deletedAt.isNull());
+    // Filtro e ordem são feitos aqui porque o SQLite não entende acentos.
+    return consulta.watch().map((lista) => [
+          for (final c in lista)
+            if (encontra(
+                '${c.nome} ${c.telefone ?? ''} ${c.whatsapp ?? ''}', busca))
+              c
+        ]..sort((a, b) => normalizar(a.nome).compareTo(normalizar(b.nome))));
   }
 
   /// Quantidade de clientes ativos (para o indicador da tela inicial).

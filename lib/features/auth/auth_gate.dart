@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../home/home_page.dart';
+import 'acesso_desativado_page.dart';
 import 'auth_providers.dart';
 import 'login_page.dart';
 import 'onboarding_page.dart';
@@ -16,32 +17,41 @@ class AuthGate extends ConsumerWidget {
     final sessao = ref.watch(sessionProvider);
     if (sessao == null) return const LoginPage();
 
+    // Desativado com outra tela aberta: fecha tudo, senão o aviso fica escondido.
+    ref.listen(perfilProvider, (_, agora) {
+      if (agora.error is AcessoDesativado) {
+        Navigator.of(context).popUntil((rota) => rota.isFirst);
+      }
+    });
+
     return ref.watch(perfilProvider).when(
           loading: () =>
               const Scaffold(body: Center(child: CircularProgressIndicator())),
-          error: (erro, _) => Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                        'Não foi possível carregar o seu perfil.\nVerifique a internet e tente de novo.',
-                        textAlign: TextAlign.center),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: () => ref.invalidate(perfilProvider),
-                      child: const Text('Tentar de novo'),
+          error: (erro, _) => erro is AcessoDesativado
+              ? AcessoDesativadoPage(situacao: erro)
+              : Scaffold(
+                  body: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                              'Não foi possível carregar o seu perfil.\nVerifique a internet e tente de novo.',
+                              textAlign: TextAlign.center),
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: () => ref.invalidate(perfilProvider),
+                            child: const Text('Tentar de novo'),
+                          ),
+                          TextButton(
+                              onPressed: () => sair(context, ref),
+                              child: const Text('Sair')),
+                        ],
+                      ),
                     ),
-                    TextButton(
-                        onPressed: () => sair(context, ref),
-                        child: const Text('Sair')),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          ),
           data: (perfil) => perfil == null
               ? const OnboardingPage()
               : HomePage(perfil: perfil),

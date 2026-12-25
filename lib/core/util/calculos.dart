@@ -34,6 +34,27 @@ const rotulosForma = {
   'fiado': 'Fiado',
 };
 
+/// Categorias que o servidor grava sozinho; as demais são criadas pelo usuário.
+const _rotulosCategoria = {
+  'servicos': 'Serviços',
+  'vendas_balcao': 'Vendas de balcão',
+  'recebimento_avulso': 'Recebimento avulso',
+  'estorno': 'Estorno',
+  'comissoes': 'Comissões',
+  'compra_pecas': 'Compra de peças',
+  'devolucao_venda': 'Devolução de venda',
+};
+
+String rotuloCategoria(String categoria) =>
+    _rotulosCategoria[categoria] ?? categoria;
+
+const rotulosTipoVeiculo = {
+  'carro': 'Carro',
+  'moto': 'Moto',
+  'bicicleta': 'Bicicleta',
+  'eletrico': 'Elétrico',
+};
+
 const rotulosStatusOs = {
   'orcamento': 'Orçamento',
   'aprovada': 'Aprovada',
@@ -80,8 +101,13 @@ const _proibidosAoMecanico = {'aprovada', 'entregue', 'cancelada'};
 
 /// Próximos status permitidos (espelha as regras do banco).
 /// [funcao]: 'admin', 'atendente' ou 'mecanico'.
-List<String> proximosStatusOs(String atual, String funcao) {
-  final todos = _transicoesOs[atual] ?? const <String>[];
+/// Sem [exigirAprovacao], o serviço pode começar direto do orçamento.
+List<String> proximosStatusOs(String atual, String funcao,
+    {bool exigirAprovacao = true}) {
+  final todos = [
+    if (atual == 'orcamento' && !exigirAprovacao) 'em_andamento',
+    ...?_transicoesOs[atual],
+  ];
   if (funcao == 'mecanico') {
     return todos.where((s) => !_proibidosAoMecanico.contains(s)).toList();
   }
@@ -93,3 +119,18 @@ bool osEncerrada(String status) =>
 
 bool osEditavel(String status) =>
     status != 'concluida' && status != 'entregue' && status != 'cancelada';
+
+/// Soma meses mantendo o dia (ou o último dia do mês, se não existir).
+DateTime somarMeses(DateTime d, int meses) {
+  final total = d.year * 12 + (d.month - 1) + meses;
+  final ano = total ~/ 12;
+  final mes = total % 12 + 1;
+  final ultimo = DateTime(ano, mes + 1, 0).day;
+  return DateTime(ano, mes, d.day > ultimo ? ultimo : d.day);
+}
+
+/// Divide o valor em parcelas; as sobras de centavos vão para as primeiras.
+List<int> dividirParcelas(int valorCentavos, int quantidade) => [
+      for (var i = 0; i < quantidade; i++)
+        valorCentavos ~/ quantidade + (i < valorCentavos % quantidade ? 1 : 0),
+    ];

@@ -132,4 +132,24 @@ void main() {
     expect(await armazem.observar('veiculos').first, hasLength(1));
     expect(await armazem.observar('vendas').first, isEmpty);
   });
+
+  test('mudar de função descarta as cópias locais e mantém a fila', () async {
+    final perfil = {'id': 'u1', 'oficina_id': 'o1', 'funcao': 'admin'};
+    await db.atualizarPerfil(perfil);
+    await db.gravarRegistro('comissoes', {'id': 'c1'});
+    await db.into(db.syncEstado).insert(SyncEstadoCompanion.insert(
+        chave: 'cursor:comissoes', valor: '2026-12-25T00:00:00Z'));
+    await db.into(db.syncOutbox).insert(SyncOutboxCompanion.insert(
+        tabela: 'pecas', registroId: 'p1', operacao: 'update', payload: '{}'));
+
+    await db.atualizarPerfil({...perfil, 'nome': 'Outro nome'});
+    expect(await db.select(db.registros).get(), hasLength(1));
+
+    await db.atualizarPerfil({...perfil, 'funcao': 'atendente'});
+    expect(await db.select(db.registros).get(), isEmpty);
+    expect((await db.select(db.syncEstado).get()).map((e) => e.chave),
+        ['perfil']);
+    expect(await db.select(db.syncOutbox).get(), hasLength(1));
+    expect(await db.lerPerfilCache(), contains('atendente'));
+  });
 }

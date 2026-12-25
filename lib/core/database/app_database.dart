@@ -154,6 +154,24 @@ class AppDatabase extends _$AppDatabase {
     return linha?.valor;
   }
 
+  /// Guarda o perfil. Se a função ou a oficina mudou, descarta antes as cópias
+  /// locais: elas podem ter dados que a nova função não vê (e, ao ganhar acesso,
+  /// faltariam os antigos). A fila de envio fica; a sincronização baixa o resto.
+  Future<void> atualizarPerfil(Json perfil) => transaction(() async {
+        final cache = await lerPerfilCache();
+        if (cache != null) {
+          final antes = jsonDecode(cache) as Json;
+          if (['id', 'oficina_id', 'funcao']
+              .any((campo) => antes[campo] != perfil[campo])) {
+            await delete(registros).go();
+            await delete(clientes).go();
+            await (delete(syncEstado)..where((e) => e.chave.like('cursor:%')))
+                .go();
+          }
+        }
+        await salvarPerfilCache(jsonEncode(perfil));
+      });
+
   Future<void> removerPerfilCache() =>
       (delete(syncEstado)..where((e) => e.chave.equals('perfil'))).go();
 

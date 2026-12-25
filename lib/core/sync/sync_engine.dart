@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../database/app_database.dart';
+import '../util/erros.dart';
+import 'envio_desativado.dart';
 
 /// Motor de sincronização offline-first.
 ///
@@ -24,7 +26,8 @@ import '../database/app_database.dart';
 ///    a operação vai para 'erro', aparece no painel de pendências e o registro
 ///    local volta a ser o do servidor (ou some, se não existir lá).
 class SyncEngine {
-  SyncEngine(this._db, this._client, {this.tabelas = const []});
+  SyncEngine(this._db, this._client,
+      {this.tabelas = const [], this.aoDesativar});
 
   final AppDatabase _db;
   final SupabaseClient _client;
@@ -32,7 +35,13 @@ class SyncEngine {
   /// Tabelas do armazém genérico que esta função de usuário recebe.
   final List<String> tabelas;
 
-  bool _rodando = false;
+  /// O usuário foi desativado: a fila fica guardada e a tela muda para o aviso,
+  /// que entrega as alterações ao administrador.
+  final void Function()? aoDesativar;
+
+  /// Sincronização em andamento, e se chegou outro pedido no meio dela.
+  Future<void>? _emCurso;
+  bool _repetir = false;
   Timer? _timer;
   StreamSubscription<List<ConnectivityResult>>? _conexao;
 
@@ -52,11 +61,25 @@ class SyncEngine {
     _conexao?.cancel();
   }
 
-  /// Uma rodada completa: envia a fila e depois busca as mudanças do servidor.
-  Future<void> sincronizar() async {
-    if (_rodando || _client.auth.currentSession == null) return;
-    _rodando = true;
+  /// Envia a fila e busca as mudanças do servidor. Um pedido feito no meio de uma
+  /// rodada gera outra logo em seguida: senão o que acabou de ser salvo só sairia
+  /// do aparelho no próximo minuto.
+  Future<void> sincronizar() {
+    if (_client.auth.currentSession == null) return Future.value();
+    _repetir = true;
+    return _emCurso ??= _rodadas().whenComplete(() => _emCurso = null);
+  }
+
+  Future<void> _rodadas() async {
+    while (_repetir) {
+      _repetir = false;
+      await _rodada();
+    }
+  }
+
+  Future<void> _rodada() async {
     try {
+      if (await _desativado()) return;
       await _enviar();
       await _reporRejeitados();
       await _receberClientes();
@@ -72,9 +95,19 @@ class SyncEngine {
     } catch (e) {
       // Sem rede, sessão expirada ou assinatura suspensa: tenta na próxima rodada.
       debugPrint('Sincronização interrompida: $e');
-    } finally {
-      _rodando = false;
     }
+  }
+
+  Future<bool> _desativado() async {
+    try {
+      final situacao = await buscarSituacao(_client);
+      if (situacao?['ativo'] != false) return false;
+    } on PostgrestException catch (e) {
+      if (_sessaoExpirada(e)) rethrow;
+      return false;
+    }
+    aoDesativar?.call();
+    return true;
   }
 
   bool _sessaoExpirada(PostgrestException e) =>
@@ -90,9 +123,7 @@ class SyncEngine {
       final dados = jsonDecode(item.payload) as Map<String, dynamic>;
       try {
         if (item.operacao == 'insert') {
-          await _client
-              .from(item.tabela)
-              .upsert(dados, onConflict: 'id', ignoreDuplicates: true);
+          await _inserir(item.tabela, dados);
         } else if (item.operacao == 'rpc') {
           await _client.rpc<dynamic>(dados['funcao'] as String,
               params: dados['params'] as Map<String, dynamic>);
@@ -116,18 +147,33 @@ class SyncEngine {
       } on PostgrestException catch (e) {
         // Sessão expirada ou assinatura suspensa: interrompe sem marcar erro.
         if (_sessaoExpirada(e) || e.code == 'P0402') rethrow;
+        // Desativado no meio do envio: guarda a fila em vez de marcar erro.
+        if (await _desativado()) throw StateError('usuário desativado');
         // Regra de negócio ou permissão: marca a operação e segue com a fila.
         await (_db.update(_db.syncOutbox)..where((o) => o.id.equals(item.id)))
             .write(
           SyncOutboxCompanion(
             status: const Value('erro'),
-            erro: Value(e.code == '23505'
-                ? 'Já existe um registro com esses dados (ex.: código repetido).'
-                : e.message.trim()),
+            erro: Value(mensagemServidor(e)),
           ),
         );
       }
       // Qualquer outro erro (rede) sobe e interrompe a rodada, preservando a ordem.
+    }
+  }
+
+  /// Insere sem duplicar: se a internet caiu depois de o servidor gravar, o
+  /// reenvio encontra o mesmo id e conta como entregue.
+  ///
+  /// Não usa upsert: ele exige permissão de leitura da linha nova, e aí o banco
+  /// recusava o ajuste de estoque do atendente e a OS aberta pelo mecânico.
+  Future<void> _inserir(String tabela, Map<String, dynamic> dados) async {
+    try {
+      await _client.from(tabela).insert(dados);
+    } on PostgrestException catch (e) {
+      final jaEntregue =
+          e.code == '23505' && e.message.contains('"${tabela}_pkey"');
+      if (!jaEntregue) rethrow;
     }
   }
 
@@ -229,6 +275,7 @@ class SyncEngine {
 
   Future<void> _receberRegistros(String tabela) {
     return _receberPaginas(tabela, (linhas, comPendencia) async {
+      if (tabela == 'ordens_servico') await _receberItensDasNovas(linhas);
       await _db.transaction(() async {
         for (final j in linhas) {
           if (comPendencia.contains(j['id'])) continue;
@@ -236,6 +283,30 @@ class SyncEngine {
         }
       });
     });
+  }
+
+  /// Uma OS antiga pode chegar só agora: a que foi passada para este mecânico. Os
+  /// itens dela não mudaram, então o cursor de os_itens não os traria.
+  Future<void> _receberItensDasNovas(List<Map<String, dynamic>> ordens) async {
+    if (await _lerCursor('cursor:os_itens') == null) return;
+    final novas = [
+      for (final o in ordens)
+        if (await _db.obterRegistro('ordens_servico', o['id'] as String) ==
+            null)
+          o['id'] as String
+    ];
+    // Em blocos, para o endereço da consulta não ficar grande demais.
+    for (var i = 0; i < novas.length; i += 50) {
+      final itens = await _client
+          .from('os_itens')
+          .select()
+          .inFilter('os_id', novas.skip(i).take(50).toList());
+      final comPendencia = await _idsComPendencia('os_itens');
+      for (final item in itens) {
+        if (comPendencia.contains(item['id'])) continue;
+        await _db.gravarRegistro('os_itens', item);
+      }
+    }
   }
 
   Future<void> _receberClientes() {

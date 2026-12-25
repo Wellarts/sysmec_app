@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../providers.dart';
 import '../sync/sync_providers.dart';
+import '../util/erros.dart';
 import 'campos.dart';
 
 /// Pede confirmação com um campo de motivo (opcional).
@@ -98,7 +99,7 @@ Future<bool> desfazerOperacao(
     if (context.mounted) avisar(context, sucesso);
     return true;
   } on PostgrestException catch (e) {
-    if (context.mounted) avisar(context, e.message);
+    if (context.mounted) avisar(context, mensagemServidor(e));
   } catch (_) {
     if (context.mounted) {
       avisar(context, 'Sem conexão: desfazer precisa de internet.');

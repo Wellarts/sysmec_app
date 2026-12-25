@@ -49,6 +49,18 @@ void main() {
     expect(fila.map((i) => i.operacao).toList(), ['insert', 'update']);
   });
 
+  test('busca ignora acentos e maiúsculas, e procura no telefone', () async {
+    await repo.salvar(
+        oficinaId: 'of1', nome: 'Antônio', telefone: '(87) 90000-0003');
+    await repo.salvar(oficinaId: 'of1', nome: 'Helena');
+    Future<List<String>> buscar(String t) async =>
+        [for (final c in await repo.observar(t).first) c.nome];
+    expect(await buscar('antonio'), ['Antônio']);
+    expect(await buscar(' HELÊNA '), ['Helena']);
+    expect(await buscar('0003'), ['Antônio']);
+    expect(await buscar(''), hasLength(2));
+  });
+
   test('excluir é lógico: some da lista e enfileira deleted_at', () async {
     final id = await repo.salvar(oficinaId: 'of1', nome: 'Maria');
     await repo.excluir(id);

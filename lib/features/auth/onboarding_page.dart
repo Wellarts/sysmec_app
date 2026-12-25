@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/providers.dart';
+import '../../core/util/erros.dart';
 import 'auth_providers.dart';
 import 'auth_ui.dart';
 import 'sair.dart';
@@ -81,7 +82,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     } on FormatException catch (e) {
       if (mounted) setState(() => _mensagem = e.message);
     } on PostgrestException catch (e) {
-      if (mounted) setState(() => _mensagem = e.message);
+      if (mounted) setState(() => _mensagem = mensagemServidor(e));
     } catch (_) {
       if (mounted)
         setState(() =>

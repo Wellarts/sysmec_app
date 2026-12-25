@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sysmec/core/data/armazem.dart';
 import 'package:sysmec/core/database/app_database.dart';
+import 'package:sysmec/core/sync/envio_desativado.dart';
 import 'package:sysmec/core/sync/sync_engine.dart';
 
 /// Sessão falsa, válida por uma hora, só para o motor aceitar sincronizar.
@@ -38,9 +39,20 @@ void main() {
   late SyncEngine motor;
   late List<Object?> vendasRecebidas;
   var recusar = false;
+  var desativado = false;
+  late List<Object?> entregues;
+
+  String? repetido;
+  var osRepassada = false;
+  late List<HttpRequest> insercoes;
 
   setUp(() async {
+    repetido = null;
+    osRepassada = false;
+    insercoes = [];
     recusar = false;
+    desativado = false;
+    entregues = [];
     vendasRecebidas = [];
     // Servidor de mentira: só conhece registrar_venda; as tabelas estão vazias.
     servidor = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -58,6 +70,36 @@ void main() {
         } else {
           resposta.write(jsonEncode('v1'));
         }
+      } else if (pedido.uri.path.endsWith('/rpc/minha_situacao')) {
+        resposta.write(jsonEncode({'ativo': !desativado, 'oficina': 'A'}));
+      } else if (pedido.uri.path.endsWith('/rpc/enviar_alteracoes_pendentes')) {
+        final lista = (jsonDecode(corpo) as Map)['p_alteracoes'] as List;
+        entregues.addAll(lista);
+        resposta.write('${lista.length}');
+      } else if (pedido.method == 'POST' &&
+          pedido.uri.path.endsWith('/movimentos_estoque')) {
+        insercoes.add(pedido);
+        if (repetido != null) {
+          resposta.statusCode = 409;
+          resposta.write(jsonEncode({
+            'code': '23505',
+            'message':
+                'duplicate key value violates unique constraint "$repetido"',
+          }));
+        } else {
+          resposta.statusCode = 201;
+        }
+      } else if (osRepassada &&
+          pedido.uri.path.endsWith('/ordens_servico')) {
+        resposta.write(jsonEncode([
+          {'id': 'os6', 'updated_at': '2026-12-25T22:00:00Z'}
+        ]));
+      } else if (osRepassada && pedido.uri.path.endsWith('/os_itens')) {
+        final daOs = pedido.uri.queryParameters['os_id'];
+        resposta.write(jsonEncode([
+          if (daOs != null && daOs.contains('os6'))
+            {'id': 'i1', 'os_id': 'os6', 'updated_at': '2026-12-01T00:00:00Z'}
+        ]));
       } else {
         resposta.write('[]');
       }
@@ -110,5 +152,73 @@ void main() {
 
     await motor.descartar(item);
     expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
+
+  Future<void> ajustar() async {
+    await armazem.inserir('movimentos_estoque',
+        {'peca_id': 'p1', 'tipo': 'ajuste', 'quantidade': -1});
+    await motor.sincronizar();
+  }
+
+  test('registro novo é enviado sem exigir permissão de leitura', () async {
+    await ajustar();
+    expect(insercoes, hasLength(1));
+    expect(
+        insercoes.single.uri.queryParameters, isNot(contains('on_conflict')));
+    expect(insercoes.single.headers.value('prefer') ?? '',
+        isNot(contains('resolution')));
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
+
+  test('reenvio de um registro já gravado conta como entregue', () async {
+    repetido = 'movimentos_estoque_pkey';
+    await ajustar();
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
+
+  test('código repetido em outro campo continua sendo recusado', () async {
+    repetido = 'pecas_sku_uq';
+    await ajustar();
+    expect((await db.select(db.syncOutbox).getSingle()).status, 'erro');
+  });
+
+  test('o que é salvo durante uma sincronização sai em seguida', () async {
+    final primeira = motor.sincronizar();
+    await armazem.inserir('movimentos_estoque',
+        {'peca_id': 'p1', 'tipo': 'ajuste', 'quantidade': -1});
+    await Future.wait([primeira, motor.sincronizar()]);
+    expect(insercoes, hasLength(1));
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
+
+  test('OS repassada ao mecânico chega com os itens antigos', () async {
+    osRepassada = true;
+    await db.into(db.syncEstado).insert(SyncEstadoCompanion.insert(
+        chave: 'cursor:os_itens', valor: '2026-12-25T00:00:00Z'));
+    final doMecanico = SyncEngine(db, cliente,
+        tabelas: const ['ordens_servico', 'os_itens']);
+    await doMecanico.sincronizar();
+    expect(await armazem.obter('ordens_servico', 'os6'), isNotNull);
+    expect(await armazem.obter('os_itens', 'i1'), isNotNull);
+  });
+
+  test('usuário desativado: nada se perde e a fila vai para revisão', () async {
+    desativado = true;
+    var avisos = 0;
+    final m = SyncEngine(db, cliente, aoDesativar: () => avisos++);
+    await m.sincronizar();
+
+    expect(avisos, 1);
+    expect(vendasRecebidas, isEmpty);
+    expect((await db.select(db.syncOutbox).get()).single.status, 'pendente');
+    expect(await armazem.obter('vendas', 'v1'), isNotNull);
+
+    expect(await entregarPendentes(db, cliente), 1);
+    final e = entregues.single as Map;
+    expect((e['tabela'], e['registro_id'], e['operacao']),
+        ('vendas', 'v1', 'rpc'));
+    expect((e['dados'] as Map)['funcao'], 'registrar_venda');
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+    expect(await entregarPendentes(db, cliente), 0);
   });
 }

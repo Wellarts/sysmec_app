@@ -42,6 +42,7 @@ class DocumentoComercial {
     required this.totalCentavos,
     this.pagamentos = const [],
     this.observacao,
+    this.validade,
     this.aviso = 'Documento sem valor fiscal.',
   });
 
@@ -61,11 +62,15 @@ class DocumentoComercial {
   final int totalCentavos;
   final List<PagamentoDoc> pagamentos;
   final String? observacao;
+
+  /// Último dia em que o preço do orçamento vale.
+  final DateTime? validade;
   final String aviso;
 
   String get nomeArquivo {
-    final base =
-        '$titulo $identificador'.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
+    final base = '$titulo $identificador'
+        .replaceAll('ç', 'c')
+        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
     return '$base.pdf';
   }
 
@@ -99,6 +104,10 @@ class DocumentoComercial {
     if (observacao != null && observacao!.isNotEmpty) {
       b.writeln();
       b.writeln(observacao);
+    }
+    if (validade != null) {
+      b.writeln();
+      b.writeln('Orçamento válido até ${formatarData(validade!)}.');
     }
     b.writeln();
     b.write(aviso);

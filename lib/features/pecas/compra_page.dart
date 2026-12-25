@@ -10,6 +10,7 @@ import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/calculos.dart';
+import '../../core/util/erros.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
@@ -70,6 +71,7 @@ class _CompraPageState extends ConsumerState<CompraPage> {
       builder: (ctx) => AlertDialog(
         title: Text(peca.str('nome')),
         content: Form(
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
           key: chave,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -147,7 +149,7 @@ class _CompraPageState extends ConsumerState<CompraPage> {
         Navigator.of(context).pop();
       }
     } on PostgrestException catch (e) {
-      if (mounted) avisar(context, e.message);
+      if (mounted) avisar(context, mensagemServidor(e));
     } catch (_) {
       if (mounted)
         avisar(context,

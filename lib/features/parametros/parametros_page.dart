@@ -10,10 +10,12 @@ import '../../core/sync/sync_providers.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/selecionar.dart';
+import '../../core/util/erros.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../../core/util/mascaras.dart';
 import '../auth/perfil.dart';
+import 'textos_parametros.dart';
 
 const _rotulosGrupo = {
   'comissoes': 'Comissões',
@@ -31,12 +33,26 @@ class ParametrosPage extends ConsumerWidget {
 
   final Perfil perfil;
 
-  String _exibir(Json p) {
+  static String _titulo(Json p) =>
+      textosParametros[p.str('chave')]?.titulo ??
+      p.str('descricao', 'Outra regra');
+
+  static String _exibir(Json p) {
     final valor = p.str('valor');
+    final texto = textosParametros[p.str('chave')];
+    if (p.str('chave') == chaveFormasPagamento) {
+      return [
+        for (final f in valor.split(',')) texto?.opcoes[f.trim()] ?? f.trim()
+      ].join(', ');
+    }
     return switch (p.str('tipo')) {
       'booleano' => valor == 'true' ? 'Sim' : 'Não',
-      'moeda' => formatarMoeda(int.tryParse(valor) ?? 0),
-      _ => valor,
+      'moeda' => valor == '0'
+          ? 'Sem limite'
+          : formatarMoeda(int.tryParse(valor) ?? 0),
+      'numero' =>
+        '${formatarQuantidade(num.tryParse(valor) ?? 0)}${texto?.unidade ?? ''}',
+      _ => texto?.opcoes[valor] ?? valor,
     };
   }
 
@@ -53,7 +69,7 @@ class ParametrosPage extends ConsumerWidget {
           .atualizarLocal('parametros', p.str('id'), {'valor': valor});
       ref.read(syncEngineProvider).sincronizar();
     } on PostgrestException catch (e) {
-      if (context.mounted) avisar(context, e.message);
+      if (context.mounted) avisar(context, mensagemServidor(e));
     } catch (_) {
       if (context.mounted)
         avisar(context, 'Sem conexão: alterar parâmetros exige internet.');
@@ -62,14 +78,26 @@ class ParametrosPage extends ConsumerWidget {
 
   Future<void> _editar(BuildContext context, WidgetRef ref, Json p) async {
     final tipo = p.str('tipo');
+    final texto = textosParametros[p.str('chave')];
+    if (p.str('chave') == chaveFormasPagamento) {
+      final novo = await showDialog<String>(
+        context: context,
+        builder: (_) => _FormasPagamentoDialog(
+            titulo: _titulo(p),
+            formas: texto!.opcoes,
+            marcadas: p.str('valor').split(',').map((f) => f.trim()).toSet()),
+      );
+      if (novo != null && context.mounted) await _gravar(context, ref, p, novo);
+      return;
+    }
     if (tipo == 'opcao') {
       final opcoes =
           (p['opcoes'] as List?)?.map((e) => e.toString()).toList() ??
               const <String>[];
       final novo = await escolher<String>(
         context,
-        titulo: p.str('descricao', p.str('chave')),
-        opcoes: [for (final o in opcoes) Opcao(o, o)],
+        titulo: _titulo(p),
+        opcoes: [for (final o in opcoes) Opcao(o, texto?.opcoes[o] ?? o)],
       );
       if (novo != null && context.mounted) await _gravar(context, ref, p, novo);
       return;
@@ -79,19 +107,37 @@ class ParametrosPage extends ConsumerWidget {
       text: tipo == 'moeda'
           ? formatarMoeda(int.tryParse(p.str('valor')) ?? 0)
               .replaceFirst('R\$ ', '')
-          : p.str('valor'),
+          : tipo == 'numero'
+              ? formatarQuantidade(num.tryParse(p.str('valor')) ?? 0)
+              : p.str('valor'),
     );
     final novo = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(p.str('descricao', p.str('chave'))),
-        content: TextField(
-          controller: controlador,
-          autofocus: true,
-          keyboardType: tipo == 'texto'
-              ? TextInputType.text
-              : const TextInputType.numberWithOptions(decimal: true),
-          decoration: decoracaoCampo(ctx, 'Valor'),
+        title: Text(_titulo(p)),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (texto != null) ...[
+                Text(texto.explicacao),
+                const SizedBox(height: 16),
+              ],
+              TextField(
+                controller: controlador,
+                autofocus: true,
+                keyboardType: tipo == 'texto'
+                    ? TextInputType.text
+                    : const TextInputType.numberWithOptions(decimal: true),
+                decoration: decoracaoCampo(ctx, 'Valor').copyWith(
+                    suffixText: texto == null || texto.unidade.isEmpty
+                        ? null
+                        : texto.unidade.trim()),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -123,6 +169,21 @@ class ParametrosPage extends ConsumerWidget {
       ),
     );
     if (novo != null && context.mounted) await _gravar(context, ref, p, novo);
+  }
+
+  Widget? _explicacao(BuildContext context, Json p) {
+    final texto = textosParametros[p.str('chave')];
+    if (texto == null) return null;
+    final estilo = Theme.of(context).textTheme.bodySmall;
+    return Padding(
+      padding: const EdgeInsets.only(top: 2, bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(texto.explicacao, style: estilo),
+        ],
+      ),
+    );
   }
 
   @override
@@ -192,22 +253,27 @@ class ParametrosPage extends ConsumerWidget {
                   child: ExpansionTile(
                     shape: const Border(),
                     collapsedShape: const Border(),
-                    title: Text(_rotulosGrupo[g] ?? g, style: texto.titleSmall),
+                    title: Text(_rotulosGrupo[g] ?? 'Outras regras', style: texto.titleSmall),
                     children: [
                       for (final p in (grupos[g]!
                         ..sort((a, b) =>
                             a.str('chave').compareTo(b.str('chave')))))
                         ListTile(
-                          title: Text(p.str('descricao', p.str('chave'))),
-                          subtitle:
-                              Text(p.str('chave'), style: texto.bodySmall),
+                          title: Text(_titulo(p)),
+                          subtitle: _explicacao(context, p),
                           trailing: p.str('tipo') == 'booleano'
                               ? Switch(
                                   value: p.str('valor') == 'true',
                                   onChanged: (v) => _gravar(
                                       context, ref, p, v ? 'true' : 'false'),
                                 )
-                              : Text(_exibir(p), style: texto.titleSmall),
+                              : ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 130),
+                                  child: Text(_exibir(p),
+                                      textAlign: TextAlign.end,
+                                      style: texto.titleSmall),
+                                ),
                           onTap: p.str('tipo') == 'booleano'
                               ? null
                               : () => _editar(context, ref, p),
@@ -219,6 +285,61 @@ class ParametrosPage extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Escolha das formas de pagamento por caixas de marcar.
+class _FormasPagamentoDialog extends StatefulWidget {
+  const _FormasPagamentoDialog(
+      {required this.titulo, required this.formas, required this.marcadas});
+
+  final String titulo;
+  final Map<String, String> formas;
+  final Set<String> marcadas;
+
+  @override
+  State<_FormasPagamentoDialog> createState() => _FormasPagamentoDialogState();
+}
+
+class _FormasPagamentoDialogState extends State<_FormasPagamentoDialog> {
+  late final _marcadas = {...widget.marcadas};
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.titulo),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final f in widget.formas.entries)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(f.value),
+                value: _marcadas.contains(f.key),
+                onChanged: (v) => setState(() =>
+                    v! ? _marcadas.add(f.key) : _marcadas.remove(f.key)),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar')),
+        FilledButton(
+          onPressed: _marcadas.isEmpty
+              ? null
+              : () => Navigator.pop(
+                  context,
+                  [
+                    for (final f in widget.formas.keys)
+                      if (_marcadas.contains(f)) f
+                  ].join(',')),
+          child: const Text('Salvar'),
+        ),
+      ],
     );
   }
 }
@@ -272,6 +393,7 @@ class _OficinaSheetState extends ConsumerState<_OficinaSheet> {
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         child: Form(
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
           key: _chave,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

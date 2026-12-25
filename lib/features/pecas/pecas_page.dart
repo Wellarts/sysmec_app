@@ -5,6 +5,7 @@ import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
+import '../../core/util/busca.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
@@ -42,15 +43,13 @@ class _PecasPageState extends ConsumerState<PecasPage> {
     final esquema = Theme.of(context).colorScheme;
     final texto = Theme.of(context).textTheme;
 
-    final termo = _busca.trim().toLowerCase();
-    final lista = pecas.where((p) {
-      if (termo.isEmpty) return true;
-      return '${p.str('nome')} ${p.str('sku')} ${p.str('codigo_barras')}'
-          .toLowerCase()
-          .contains(termo);
-    }).toList()
+    final lista = pecas
+        .where((p) => encontra(
+            '${p.str('nome')} ${p.str('sku')} ${p.str('codigo_barras')}',
+            _busca))
+        .toList()
       ..sort((a, b) =>
-          a.str('nome').toLowerCase().compareTo(b.str('nome').toLowerCase()));
+          normalizar(a.str('nome')).compareTo(normalizar(b.str('nome'))));
 
     return Scaffold(
       backgroundColor: Colors.transparent,

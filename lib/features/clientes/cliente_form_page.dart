@@ -146,6 +146,7 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
       body: _carregando
           ? const Center(child: CircularProgressIndicator())
           : Form(
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
               key: _chave,
               child: ListView(
                 padding: const EdgeInsets.all(16),
@@ -243,7 +244,7 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
                         onPressed: _salvar, child: const Text('Salvar'))
                   else
                     const Text(
-                        'Somente admin e atendente podem editar clientes.'),
+                        'Somente administrador e atendente podem editar clientes.'),
                 ],
               ),
             ),

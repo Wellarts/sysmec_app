@@ -6,6 +6,7 @@ import '../comissoes/comissoes_page.dart';
 import '../equipe/equipe_page.dart';
 import '../financeiro/financeiro_page.dart';
 import '../ordens_servico/os_page.dart';
+import '../pagamentos/pagamentos_page.dart';
 import '../parametros/parametros_page.dart';
 import '../pecas/pecas_page.dart';
 import '../recebimentos/recebimentos_page.dart';
@@ -17,12 +18,16 @@ class Modulo {
     required this.titulo,
     required this.icone,
     required this.funcoes,
+    this.venda = false,
     this.conteudo,
   });
 
   final String titulo;
   final IconData icone;
   final Set<Funcao> funcoes;
+
+  /// Vendas de balcão: o mecânico só vê se o parâmetro permitir.
+  final bool venda;
 
   /// Conteúdo exibido dentro do menu principal. null = ainda não implementado ("Em breve").
   final Widget Function(Perfil perfil)? conteudo;
@@ -60,7 +65,8 @@ final _todos = <Modulo>[
   Modulo(
     titulo: 'Vendas de balcão',
     icone: Icons.point_of_sale,
-    funcoes: {Funcao.admin, Funcao.atendente},
+    funcoes: Funcao.values.toSet(),
+    venda: true,
     conteudo: (perfil) => VendasPage(perfil: perfil),
   ),
   Modulo(
@@ -70,7 +76,13 @@ final _todos = <Modulo>[
     conteudo: (perfil) => RecebimentosPage(perfil: perfil),
   ),
   Modulo(
-    titulo: 'Financeiro e caixa',
+    titulo: 'Pagamentos',
+    icone: Icons.receipt_long_outlined,
+    funcoes: {Funcao.admin},
+    conteudo: (perfil) => PagamentosPage(perfil: perfil),
+  ),
+  Modulo(
+    titulo: 'Caixa',
     icone: Icons.account_balance_wallet_outlined,
     funcoes: {Funcao.admin},
     conteudo: (perfil) => FinanceiroPage(perfil: perfil),
@@ -95,5 +107,8 @@ final _todos = <Modulo>[
   ),
 ];
 
-List<Modulo> modulosPara(Funcao funcao) =>
-    _todos.where((m) => m.funcoes.contains(funcao)).toList();
+List<Modulo> modulosPara(Funcao funcao, {bool mecanicoVende = false}) => _todos
+    .where((m) =>
+        m.funcoes.contains(funcao) &&
+        (!m.venda || funcao != Funcao.mecanico || mecanicoVende))
+    .toList();

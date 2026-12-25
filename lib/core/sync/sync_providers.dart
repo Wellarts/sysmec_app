@@ -20,14 +20,14 @@ const _comuns = [
   'comissoes',
   'comissao_regras',
 ];
-const _balcao = [
-  'fornecedores',
+const _vendas = [
   'vendas',
   'venda_itens',
   'venda_devolucoes',
   'venda_devolucao_itens',
   'recebimentos',
 ];
+const _balcao = ['fornecedores', ..._vendas];
 const _gestao = [
   'contas_financeiras',
   'pagamentos',
@@ -37,13 +37,16 @@ const _gestao = [
   'fechamentos_caixa',
   'fechamentos_comissao',
   'convites',
+  'alteracoes_em_revisao',
 ];
 
 /// Tabelas que cada função recebe (o banco já filtra por RLS; isto evita consultas inúteis).
 List<String> tabelasDaFuncao(Funcao? funcao) => switch (funcao) {
       Funcao.admin => [..._comuns, ..._balcao, ..._gestao],
       Funcao.atendente => [..._comuns, ..._balcao],
-      _ => _comuns,
+      // O banco só entrega as vendas ao mecânico se o parâmetro permitir.
+      Funcao.mecanico => [..._comuns, ..._vendas],
+      null => _comuns,
     };
 
 /// Vive enquanto a tela inicial estiver aberta (usuário logado).
@@ -53,6 +56,7 @@ final syncEngineProvider = Provider.autoDispose<SyncEngine>((ref) {
     ref.watch(databaseProvider),
     ref.watch(supabaseProvider),
     tabelas: tabelasDaFuncao(funcao),
+    aoDesativar: () => ref.invalidate(perfilProvider),
   );
   motor.iniciar();
   ref.onDispose(motor.parar);

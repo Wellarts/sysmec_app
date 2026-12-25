@@ -5,6 +5,7 @@ import '../../features/clientes/clientes_repository.dart';
 import '../database/app_database.dart';
 import '../util/calculos.dart';
 import '../util/documentos.dart';
+import '../util/formatos.dart';
 import '../util/json.dart';
 import 'armazem.dart';
 
@@ -30,6 +31,106 @@ Json? lerOficina(WidgetRef ref) {
 bool parametroLigado(List<Json> parametros, String chave) => parametros
     .any((p) => p.str('chave') == chave && p.str('valor') == 'true');
 
+/// Valor de um parâmetro (null enquanto não sincronizar).
+String? parametroValor(List<Json> parametros, String chave) =>
+    parametros.where((p) => p.str('chave') == chave).firstOrNull?.strN('valor');
+
+double parametroNumero(List<Json> parametros, String chave) =>
+    double.tryParse(parametroValor(parametros, chave) ?? '') ?? 0;
+
+/// Aviso quando [desconto] passa do limite do parâmetro [chave] sobre [bruto]
+/// (mesma conta do banco). null se pode: o administrador não tem limite.
+String? avisoDesconto(List<Json> parametros, String chave,
+    {required bool admin, required int bruto, required int desconto}) {
+  final limite = double.tryParse(parametroValor(parametros, chave) ?? '');
+  if (admin || limite == null || desconto <= 0) return null;
+  final maximo = (bruto * limite / 100 + 1e-6).floor();
+  if (desconto <= maximo) return null;
+  return 'Desconto acima do limite de ${formatarQuantidade(limite)}%: '
+      'o máximo aqui é ${formatarMoeda(maximo)}.';
+}
+
+/// O orçamento precisa ser aprovado antes do serviço? Na dúvida, sim.
+bool exigeAprovacao(List<Json> parametros) =>
+    parametroValor(parametros, 'os.exigir_aprovacao_orcamento') != 'false';
+
+/// Período sugerido para fechar as comissões [prontas] (aprovadas, ainda não
+/// pagas) de um beneficiário: a semana, quinzena ou mês da mais antiga, para
+/// nenhuma ficar para trás. Não passa de hoje.
+({DateTime inicio, DateTime fim}) periodoFechamento(
+    String? periodo, Iterable<Json> prontas,
+    {DateTime? hoje}) {
+  final agora = hoje ?? DateTime.now();
+  final dia = DateTime(agora.year, agora.month, agora.day);
+  final datas = [
+    for (final c in prontas)
+      if (c.data('competencia') case final d?) DateTime(d.year, d.month, d.day)
+  ]..sort();
+  final base = datas.firstOrNull ?? dia;
+  final (inicio, fim) = switch (periodo) {
+    'semanal' => (
+        DateTime(base.year, base.month, base.day - base.weekday + 1),
+        DateTime(base.year, base.month, base.day - base.weekday + 7),
+      ),
+    'quinzenal' when base.day <= 15 => (
+        DateTime(base.year, base.month, 1),
+        DateTime(base.year, base.month, 15),
+      ),
+    'quinzenal' => (
+        DateTime(base.year, base.month, 16),
+        DateTime(base.year, base.month + 1, 0),
+      ),
+    _ => (
+        DateTime(base.year, base.month, 1),
+        DateTime(base.year, base.month + 1, 0),
+      ),
+  };
+  // O servidor data pelo horário universal: à noite, a comissão já é de amanhã.
+  final ultima = datas.isEmpty || datas.last.isBefore(dia) ? dia : datas.last;
+  return (inicio: inicio, fim: fim.isAfter(ultima) ? ultima : fim);
+}
+
+/// Formas de pagamento que a oficina aceita. O fiado tem parâmetro próprio.
+List<String> formasAceitas(List<Json> parametros) {
+  final valor = parametros
+          .where((p) => p.str('chave') == 'financeiro.formas_pagamento_ativas')
+          .firstOrNull
+          ?.str('valor') ??
+      '';
+  final ativas = valor.split(',').map((f) => f.trim()).toSet();
+  final escolhidas = formasPagamento.where(ativas.contains);
+  return [
+    // Sem o parâmetro (ainda não sincronizou), mostra todas.
+    for (final f in formasPagamento)
+      if (f != 'fiado' && (escolhidas.isEmpty || ativas.contains(f))) f,
+    if (parametroLigado(parametros, 'financeiro.permitir_fiado')) 'fiado',
+  ];
+}
+
+/// A OS deste veículo exige km ou horas na entrada? Bicicleta não tem medidor.
+bool exigeMedidor(List<Json> parametros, Json? veiculo) =>
+    veiculo?.str('tipo') != 'bicicleta' &&
+    parametroLigado(parametros, 'os.exigir_medidor_entrada');
+
+/// Último dia em que o orçamento vale, contado da abertura da OS.
+/// null = já não é orçamento, ou a oficina não usa validade.
+DateTime? validadeOrcamento(Json os, List<Json> parametros) {
+  if (os.str('status') != 'orcamento') return null;
+  final dias = parametros
+          .where((p) => p.str('chave') == 'os.validade_orcamento_dias')
+          .firstOrNull
+          ?.inteiro('valor') ??
+      0;
+  if (dias <= 0) return null;
+  final abertura = (os.data('created_at') ?? DateTime.now()).toLocal();
+  return DateTime(abertura.year, abertura.month, abertura.day + dias);
+}
+
+bool orcamentoVencido(DateTime validade, {DateTime? agora}) {
+  final hoje = agora ?? DateTime.now();
+  return DateTime(hoje.year, hoje.month, hoje.day).isAfter(validade);
+}
+
 /// Mecânico vinculado ao usuário logado (se houver).
 Json? mecanicoDoUsuario(List<Json> mecanicos, Perfil perfil) {
   for (final m in mecanicos) {
@@ -42,7 +143,9 @@ String rotuloVeiculo(Json? v) {
   if (v == null) return '-';
   final nome = '${v.str('marca')} ${v.str('modelo')}'.trim();
   final placa = v.strN('identificador');
-  if (nome.isEmpty) return placa ?? v.str('tipo');
+  if (nome.isEmpty) {
+    return placa ?? rotulosTipoVeiculo[v.str('tipo')] ?? 'Veículo';
+  }
   return placa == null ? nome : '$nome ($placa)';
 }
 
@@ -94,13 +197,14 @@ DocumentoComercial documentoDaOs({
   required Json? oficina,
   required String? cliente,
   required String? veiculo,
+  DateTime? validade,
 }) {
   final cab = dadosOficina(oficina);
   final totais = totaisOs(os, itens);
   final numero = os.strN('numero');
   final ativos = itens.where((i) => i['deleted_at'] == null);
   return DocumentoComercial(
-    titulo: os.str('status') == 'orcamento' ? 'Orcamento' : 'Ordem de servico',
+    titulo: os.str('status') == 'orcamento' ? 'Orçamento' : 'Ordem de serviço',
     oficina: cab.nome,
     documentoOficina: cab.documento,
     telefoneOficina: cab.telefone,
@@ -131,6 +235,7 @@ DocumentoComercial documentoDaOs({
         ),
     ],
     observacao: os.strN('defeito_relatado'),
+    validade: validade,
   );
 }
 

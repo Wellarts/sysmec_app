@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/data/armazem.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
+import '../../core/util/busca.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
 
@@ -15,7 +16,7 @@ class CategoriasDespesaPage extends ConsumerWidget {
 
   List<Json> _ordenadas(WidgetRef ref) => [...lerTabela(ref, 'categorias_despesa')]
     ..sort((a, b) =>
-        a.str('nome').toLowerCase().compareTo(b.str('nome').toLowerCase()));
+        normalizar(a.str('nome')).compareTo(normalizar(b.str('nome'))));
 
   Future<void> _editar(BuildContext context, WidgetRef ref, [Json? atual]) async {
     final nome = await showDialog<String>(
@@ -149,6 +150,7 @@ class _DialogoNomeState extends State<_DialogoNome> {
     return AlertDialog(
       title: Text(widget.titulo),
       content: Form(
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         key: _chave,
         child: TextFormField(
           controller: _nome,

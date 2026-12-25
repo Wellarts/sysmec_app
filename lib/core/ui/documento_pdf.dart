@@ -51,7 +51,7 @@ Future<Uint8List> gerarPdf(DocumentoComercial d) async {
           pw.Text('Cliente: ${d.cliente}',
               style: const pw.TextStyle(fontSize: 10)),
         if (d.veiculo != null)
-          pw.Text('Veiculo: ${d.veiculo}',
+          pw.Text('Veículo: ${d.veiculo}',
               style: const pw.TextStyle(fontSize: 10)),
         if (d.vendedor != null)
           pw.Text('Atendente: ${d.vendedor}',
@@ -69,9 +69,9 @@ Future<Uint8List> gerarPdf(DocumentoComercial d) async {
             pw.TableRow(
               decoration: const pw.BoxDecoration(color: PdfColors.grey200),
               children: [
-                celula('Descricao', negrito: true),
+                celula('Descrição', negrito: true),
                 celula('Qtd', negrito: true, alinhamento: pw.TextAlign.right),
-                celula('Unitario',
+                celula('Unitário',
                     negrito: true, alinhamento: pw.TextAlign.right),
                 celula('Total', negrito: true, alinhamento: pw.TextAlign.right),
               ],
@@ -125,6 +125,12 @@ Future<Uint8List> gerarPdf(DocumentoComercial d) async {
           pw.SizedBox(height: 10),
           pw.Text(d.observacao!, style: const pw.TextStyle(fontSize: 10)),
         ],
+        if (d.validade != null) ...[
+          pw.SizedBox(height: 10),
+          pw.Text('Orçamento válido até ${formatarData(d.validade!)}.',
+              style:
+                  pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+        ],
         pw.SizedBox(height: 16),
         pw.Text(d.aviso,
             style: pw.TextStyle(fontSize: 9, fontStyle: pw.FontStyle.italic)),
@@ -166,9 +172,9 @@ class BotoesDocumento extends StatelessWidget {
                 name: documento.nomeArquivo,
                 onLayout: (_) => gerarPdf(documento),
               );
-            } catch (e) {
+            } catch (_) {
               if (context.mounted)
-                avisar(context, 'Não foi possível imprimir: $e');
+                avisar(context, 'Não foi possível imprimir. Confira a impressora e tente de novo.');
             }
           },
           icon: const Icon(Icons.print_outlined),
@@ -181,9 +187,9 @@ class BotoesDocumento extends StatelessWidget {
                 bytes: await gerarPdf(documento),
                 filename: documento.nomeArquivo,
               );
-            } catch (e) {
+            } catch (_) {
               if (context.mounted)
-                avisar(context, 'Não foi possível compartilhar: $e');
+                avisar(context, 'Não foi possível gerar ou compartilhar o PDF. Tente de novo.');
             }
           },
           icon: const Icon(Icons.picture_as_pdf_outlined),

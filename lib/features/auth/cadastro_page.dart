@@ -84,6 +84,7 @@ class _CadastroPageState extends ConsumerState<CadastroPage> {
           ? 'Cadastre a sua oficina e comece a usar.'
           : 'Use o convite que o administrador da oficina enviou.',
       child: Form(
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         key: _form,
         child: Column(
           mainAxisSize: MainAxisSize.min,

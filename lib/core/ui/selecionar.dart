@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/tema.dart';
+import '../util/busca.dart';
 
 class Opcao<T> {
   const Opcao(this.valor, this.titulo, [this.subtitulo]);
@@ -45,12 +46,10 @@ class _EscolhaState<T> extends State<_Escolha<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final termo = _filtro.trim().toLowerCase();
-    final visiveis = widget.opcoes.where((o) {
-      if (termo.isEmpty) return true;
-      return o.titulo.toLowerCase().contains(termo) ||
-          (o.subtitulo ?? '').toLowerCase().contains(termo);
-    }).toList();
+    final visiveis = widget.opcoes
+        .where((o) =>
+            encontra(o.titulo, _filtro) || encontra(o.subtitulo ?? '', _filtro))
+        .toList();
 
     return Column(
       children: [

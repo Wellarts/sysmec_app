@@ -106,6 +106,7 @@ class _PecaFormPageState extends ConsumerState<PecaFormPage> {
       builder: (ctx) => AlertDialog(
         title: const Text('Ajustar estoque'),
         content: Form(
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
           key: chave,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -239,6 +240,7 @@ class _PecaFormPageState extends ConsumerState<PecaFormPage> {
       body: _carregando
           ? const Center(child: CircularProgressIndicator())
           : Form(
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
               key: _chave,
               child: ListView(
                 padding: const EdgeInsets.all(16),
@@ -337,7 +339,7 @@ class _PecaFormPageState extends ConsumerState<PecaFormPage> {
                       ),
                     ],
                   ] else
-                    const Text('Somente admin e atendente podem editar peças.'),
+                    const Text('Somente administrador e atendente podem editar peças.'),
                   if (!_novo && widget.perfil.funcao == Funcao.admin)
                     ..._historico(context),
                 ],

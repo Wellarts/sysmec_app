@@ -78,6 +78,11 @@ ThemeData construirTema(Brightness brilho) {
       iconTheme: IconThemeData(color: esquema.primary),
       actionsIconTheme: IconThemeData(color: esquema.primary),
     ),
+    // Letra menor: as datas em português não cabem no tamanho padrão.
+    datePickerTheme: const DatePickerThemeData(
+      headerHeadlineStyle: TextStyle(fontSize: 22),
+      headerHelpStyle: TextStyle(fontSize: 12),
+    ),
     listTileTheme: ListTileThemeData(iconColor: esquema.primary),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(foregroundColor: esquema.primary),

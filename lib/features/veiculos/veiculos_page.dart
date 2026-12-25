@@ -6,6 +6,7 @@ import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
+import '../../core/util/busca.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
 import 'veiculo_form_page.dart';
@@ -16,13 +17,6 @@ IconData iconeVeiculo(String tipo) => switch (tipo) {
       'eletrico' => Icons.electric_car,
       _ => Icons.directions_car_outlined,
     };
-
-const rotulosTipoVeiculo = {
-  'carro': 'Carro',
-  'moto': 'Moto',
-  'bicicleta': 'Bicicleta',
-  'eletrico': 'Elétrico',
-};
 
 class VeiculosPage extends ConsumerStatefulWidget {
   const VeiculosPage({super.key, required this.perfil});
@@ -51,17 +45,13 @@ class _VeiculosPageState extends ConsumerState<VeiculosPage> {
     final esquema = Theme.of(context).colorScheme;
     final texto = Theme.of(context).textTheme;
 
-    final termo = _busca.trim().toLowerCase();
     final lista = veiculos.where((v) {
-      if (termo.isEmpty) return true;
       final cliente = clientes[v.str('cliente_id')]?.nome ?? '';
-      return '${v.str('marca')} ${v.str('modelo')} ${v.str('identificador')} $cliente'
-          .toLowerCase()
-          .contains(termo);
+      return encontra(
+          '${v.str('marca')} ${v.str('modelo')} ${v.str('identificador')} $cliente',
+          _busca);
     }).toList()
-      ..sort((a, b) => rotuloVeiculo(a)
-          .toLowerCase()
-          .compareTo(rotuloVeiculo(b).toLowerCase()));
+      ..sort((a, b) => normalizar(rotuloVeiculo(a)).compareTo(normalizar(rotuloVeiculo(b))));
 
     return Scaffold(
       backgroundColor: Colors.transparent,

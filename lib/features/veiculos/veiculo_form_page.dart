@@ -5,6 +5,8 @@ import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/selecionar.dart';
+import '../../core/util/busca.dart';
+import '../../core/util/calculos.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../../core/util/listas_veiculo.dart';
@@ -162,7 +164,7 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
     final opcoesClientes = [
       for (final c in clientes.values)
         Opcao<String>(c.id, c.nome, c.whatsapp ?? c.telefone),
-    ]..sort((a, b) => a.titulo.toLowerCase().compareTo(b.titulo.toLowerCase()));
+    ]..sort((a, b) => normalizar(a.titulo).compareTo(normalizar(b.titulo)));
 
     return Scaffold(
       appBar: AppBar(
@@ -178,6 +180,7 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
       body: _carregando
           ? const Center(child: CircularProgressIndicator())
           : Form(
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
               key: _chave,
               child: ListView(
                 padding: const EdgeInsets.all(16),
@@ -312,7 +315,7 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
                     )
                   else
                     const Text(
-                        'Somente admin e atendente podem editar veículos.'),
+                        'Somente administrador e atendente podem editar veículos.'),
                 ],
               ),
             ),

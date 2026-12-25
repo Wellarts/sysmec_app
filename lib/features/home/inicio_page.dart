@@ -6,18 +6,20 @@ import '../../core/sync/sync_providers.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
+import '../equipe/revisao_alteracoes_page.dart';
 import '../ordens_servico/os_abertas_page.dart';
+import '../veiculos/revisoes_page.dart';
 import 'modulos.dart';
+import 'movimento_do_dia.dart';
 
-/// Tela inicial: saudação, cartão de resumo, indicadores, grade de módulos e
-/// o botão de ação principal.
+/// Tela inicial: saudação, cartão de resumo, indicadores, grade de módulos,
+/// os botões de ação principais e o movimento do dia.
 class InicioPage extends ConsumerWidget {
   const InicioPage({
     super.key,
     required this.perfil,
     required this.modulos,
     required this.aoAbrirModulo,
-    required this.aoNovoCliente,
     required this.aoNovaOs,
     this.aoNovaVenda,
   });
@@ -25,10 +27,9 @@ class InicioPage extends ConsumerWidget {
   final Perfil perfil;
   final List<Modulo> modulos;
   final void Function(Modulo modulo) aoAbrirModulo;
-  final VoidCallback aoNovoCliente;
   final VoidCallback aoNovaOs;
 
-  /// null quando a função não pode vender (mecânico).
+  /// null quando a função não pode vender (mecânico sem permissão).
   final VoidCallback? aoNovaVenda;
 
   String _saudacao() {
@@ -50,6 +51,13 @@ class InicioPage extends ConsumerWidget {
         .where((o) =>
             o.str('status') != 'entregue' && o.str('status') != 'cancelada')
         .length;
+
+    // O mecânico não fala com o cliente nem altera o cadastro do veículo.
+    final revisoes =
+        perfil.funcao == Funcao.mecanico ? 0 : lerRevisoes(ref).length;
+    final paraConferir = perfil.funcao == Funcao.admin
+        ? lerAlteracoesParaRevisar(ref).length
+        : 0;
 
     final String tituloResumo;
     final String subtituloResumo;
@@ -146,6 +154,26 @@ class InicioPage extends ConsumerWidget {
               aoTocar: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => OsAbertasPage(perfil: perfil))),
             ),
+            if (revisoes > 0) ...[
+              const SizedBox(height: 12),
+              _Indicador(
+                icone: Icons.notifications_active_outlined,
+                valor: '$revisoes',
+                rotulo: 'Revisões para lembrar',
+                aoTocar: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const RevisoesPage())),
+              ),
+            ],
+            if (paraConferir > 0) ...[
+              const SizedBox(height: 12),
+              _Indicador(
+                icone: Icons.fact_check_outlined,
+                valor: '$paraConferir',
+                rotulo: 'Alterações de usuário desativado para conferir',
+                aoTocar: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const RevisaoAlteracoesPage())),
+              ),
+            ],
             const SizedBox(height: 20),
 
             // Módulos
@@ -175,32 +203,45 @@ class InicioPage extends ConsumerWidget {
             const SizedBox(height: 20),
 
             // Ações principais
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: aoNovaOs,
-                icon: const Icon(Icons.build_circle_outlined),
-                label: const Text('Nova ordem de serviço'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                if (aoNovaVenda != null)
-                  FilledButton.tonalIcon(
-                    onPressed: aoNovaVenda,
-                    icon: const Icon(Icons.point_of_sale),
-                    label: const Text('Nova venda'),
+            LayoutBuilder(builder: (context, restricoes) {
+              final estreito = restricoes.maxWidth < 520;
+              return Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: aoNovaOs,
+                      icon: const Icon(Icons.build_circle_outlined),
+                      label:
+                          Text(estreito ? 'Nova OS' : 'Nova ordem de serviço'),
+                    ),
                   ),
-                FilledButton.tonalIcon(
-                  onPressed: aoNovoCliente,
-                  icon: const Icon(Icons.person_add_alt_1),
-                  label: const Text('Novo cliente'),
-                ),
-              ],
-            ),
+                  if (aoNovaVenda != null) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: aoNovaVenda,
+                        icon: const Icon(Icons.point_of_sale),
+                        label: const Text('Nova venda'),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            }),
+
+            // Os valores da oficina não aparecem para o mecânico.
+            if (perfil.funcao != Funcao.mecanico) ...[
+              const SizedBox(height: 20),
+              Text('Movimento do dia',
+                  style:
+                      texto.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 12),
+              MovimentoDoDia(
+                perfil: perfil,
+                aoAbrir: (titulo) => aoAbrirModulo(
+                    modulos.firstWhere((m) => m.titulo == titulo)),
+              ),
+            ],
           ],
         ),
       ),
@@ -289,12 +330,16 @@ class _ModuloTile extends StatelessWidget {
               child: Icon(modulo.icone, color: esquema.primary),
             ),
             const SizedBox(height: 8),
-            Text(
-              modulo.titulo,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: texto.labelMedium,
+            // Uma palavra só encolhe para caber, em vez de quebrar no meio.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                modulo.titulo.contains(' ')
+                    ? modulo.titulo.replaceFirst(RegExp(r' (?=\S+$)'), '\n')
+                    : modulo.titulo,
+                textAlign: TextAlign.center,
+                style: texto.labelMedium,
+              ),
             ),
             if (!modulo.pronto)
               Text('Em breve',

@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/tema_modo.dart';
+import '../../core/data/armazem.dart';
+import '../../core/data/consultas.dart';
 import '../../core/sync/status_sync.dart';
 import '../../core/sync/sync_providers.dart';
 import '../auth/perfil.dart';
 import '../auth/alterar_senha_page.dart';
 import '../auth/sair.dart';
 import '../../core/util/versao.dart';
-import '../clientes/cliente_form_page.dart';
 import '../ordens_servico/os_detalhe_page.dart';
 import '../ordens_servico/os_form_page.dart';
 import '../vendas/venda_nova_page.dart';
@@ -40,13 +41,29 @@ class _HomePageState extends ConsumerState<HomePage> {
   int _indice = 0; // 0 = Início; 1.. = módulos prontos, na ordem de _prontos
   bool _expandido = true; // menu lateral expandido (rótulos visíveis)
 
-  late final List<Modulo> _todos = modulosPara(widget.perfil.funcao);
-  late final List<Modulo> _prontos = _todos.where((m) => m.pronto).toList();
-  late final List<Modulo> _emBreve = _todos.where((m) => !m.pronto).toList();
-  late final List<_Destino> _destinos = [
+  bool _mecanicoVende = false;
+  late List<Modulo> _todos = modulosPara(widget.perfil.funcao);
+
+  List<Modulo> get _prontos => _todos.where((m) => m.pronto).toList();
+  List<Modulo> get _emBreve => _todos.where((m) => !m.pronto).toList();
+  List<_Destino> get _destinos => [
     const _Destino(Icons.home_outlined, 'Início'),
     for (final m in _prontos) _Destino(m.icone, m.titulo),
   ];
+
+  bool get _podeVender =>
+      widget.perfil.funcao != Funcao.mecanico || _mecanicoVende;
+
+  /// O administrador pode ligar ou desligar as vendas do mecânico com o app
+  /// aberto: refaz o menu e mantém a tela atual.
+  void _atualizarModulos(bool mecanicoVende) {
+    if (mecanicoVende == _mecanicoVende) return;
+    final atual = _indice == 0 ? null : _prontos[_indice - 1];
+    _mecanicoVende = mecanicoVende;
+    _todos =
+        modulosPara(widget.perfil.funcao, mecanicoVende: mecanicoVende);
+    _indice = atual == null ? 0 : _prontos.indexOf(atual) + 1;
+  }
 
   void _ir(int indice) => setState(() => _indice = indice);
 
@@ -59,12 +76,6 @@ class _HomePageState extends ConsumerState<HomePage> {
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text('${modulo.titulo}: em breve')));
     }
-  }
-
-  void _novoCliente() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ClienteFormPage(perfil: widget.perfil)),
-    );
   }
 
   Future<void> _novaOs() async {
@@ -91,10 +102,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         perfil: widget.perfil,
         modulos: _todos,
         aoAbrirModulo: _abrirModulo,
-        aoNovoCliente: _novoCliente,
         aoNovaOs: _novaOs,
         aoNovaVenda:
-            widget.perfil.funcao == Funcao.mecanico ? null : _novaVenda,
+            _podeVender ? _novaVenda : null,
       );
     }
     return _prontos[_indice - 1].conteudo!(widget.perfil);
@@ -111,6 +121,8 @@ class _HomePageState extends ConsumerState<HomePage> {
   Widget build(BuildContext context) {
     // Mantém o motor de sincronização ativo enquanto o usuário está logado.
     ref.watch(syncEngineProvider);
+    _atualizarModulos(parametroLigado(
+        lerTabela(ref, 'parametros'), 'venda.mecanico_pode_vender'));
 
     final largo = MediaQuery.sizeOf(context).width >= _larguraDesktop;
     final titulo = _indice == 0 ? 'SysMec' : _prontos[_indice - 1].titulo;

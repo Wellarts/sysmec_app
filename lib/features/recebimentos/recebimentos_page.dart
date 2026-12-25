@@ -10,8 +10,9 @@ import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
 import '../vendas/vendas_page.dart';
+import 'recebimento_avulso_sheet.dart';
 
-/// Contas a receber e recebidos de OS e vendas.
+/// Contas a receber e recebidos: OS, vendas e avulsos.
 class RecebimentosPage extends ConsumerStatefulWidget {
   const RecebimentosPage({super.key, required this.perfil});
 
@@ -52,6 +53,30 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
     if (mounted) avisar(context, 'Recebimento estornado.');
   }
 
+  Future<void> _cancelar(Json r) async {
+    final ok = await confirmar(context,
+        titulo: 'Cancelar este recebimento?',
+        mensagem:
+            '${r.strN('descricao')} · ${formatarMoeda(r.inteiro('valor_centavos'))}\n'
+            'Sai da lista "A receber" e não mexe no caixa. '
+            'Não dá para reativar: se precisar, lance de novo.',
+        confirmacao: 'Cancelar recebimento');
+    if (!ok) return;
+    await ref
+        .read(armazemProvider)
+        .atualizar('recebimentos', r.str('id'), {'status': 'estornado'});
+    if (mounted) avisar(context, 'Recebimento cancelado.');
+  }
+
+  Future<void> _novo() {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => RecebimentoAvulsoSheet(perfil: widget.perfil),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final todos = lerTabela(ref, 'recebimentos');
@@ -63,14 +88,22 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
     final admin = widget.perfil.funcao == Funcao.admin;
 
     final lista = todos.where((r) => r.str('status') == _status).toList()
-      ..sort((a, b) =>
-          (b.strN('data_prevista') ?? b.strN('data_recebimento') ?? '')
+      ..sort((a, b) => _status == 'pendente'
+          // A receber: o que vence primeiro aparece antes.
+          ? (a.strN('data_prevista') ?? '9999')
+              .compareTo(b.strN('data_prevista') ?? '9999')
+          : (b.strN('data_recebimento') ?? b.strN('data_prevista') ?? '')
               .compareTo(
-                  a.strN('data_prevista') ?? a.strN('data_recebimento') ?? ''));
+                  a.strN('data_recebimento') ?? a.strN('data_prevista') ?? ''));
+    final hoje = dataSql(DateTime.now());
     final somaLista =
         lista.fold<int>(0, (s, r) => s + r.inteiro('valor_centavos'));
 
+    bool avulso(Json r) =>
+        r.strN('os_id') == null && r.strN('venda_id') == null;
+
     String origem(Json r) {
+      if (avulso(r)) return r.strN('descricao') ?? 'Recebimento avulso';
       final os = ordens[r.strN('os_id') ?? ''];
       if (os != null)
         return 'OS ${os.strN('numero') == null ? 'nova' : '#${os.str('numero')}'}';
@@ -81,7 +114,9 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
     String? nomeCliente(Json r) {
       final os = ordens[r.strN('os_id') ?? ''];
       final v = vendas[r.strN('venda_id') ?? ''];
-      final id = os?.strN('cliente_id') ?? v?.strN('cliente_id');
+      final id = r.strN('cliente_id') ??
+          os?.strN('cliente_id') ??
+          v?.strN('cliente_id');
       return id == null ? null : clientes[id]?.nome;
     }
 
@@ -92,14 +127,29 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'pendente', label: Text('A receber')),
-                  ButtonSegment(value: 'recebido', label: Text('Recebidos')),
-                  ButtonSegment(value: 'estornado', label: Text('Estornados')),
+              child: Row(
+                children: [
+                  Expanded(
+                      child: SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(
+                          value: 'pendente', label: Text('A receber')),
+                      ButtonSegment(
+                          value: 'recebido', label: Text('Recebidos')),
+                      ButtonSegment(
+                          value: 'estornado', label: Text('Estornados')),
+                    ],
+                    selected: {_status},
+                    onSelectionChanged: (s) =>
+                        setState(() => _status = s.first),
+                  )),
+                  const SizedBox(width: 8),
+                  FilledButton.tonalIcon(
+                    onPressed: _novo,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Avulso'),
+                  ),
                 ],
-                selected: {_status},
-                onSelectionChanged: (s) => setState(() => _status = s.first),
               ),
             ),
             Padding(
@@ -130,7 +180,13 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                        '${origem(r)} · ${nomeCliente(r) ?? 'Consumidor'}',
+                                        [
+                                          origem(r),
+                                          if (nomeCliente(r) != null)
+                                            nomeCliente(r)!
+                                          else if (!avulso(r))
+                                            'Consumidor',
+                                        ].join(' · '),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: texto.titleSmall),
@@ -142,11 +198,29 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
                                 ],
                               ),
                               Text(
-                                '${rotulosForma[r.str('forma')] ?? r.str('forma')} · '
-                                '${formatarDataIso(r.strN('data_recebimento') ?? r.strN('data_prevista'))}',
+                                [
+                                  if (avulso(r)) 'Avulso',
+                                  rotulosForma[r.str('forma')] ??
+                                      r.str('forma'),
+                                  if (r.inteiro('parcelas_total') > 0)
+                                    'parcela ${r.inteiro('parcela_numero')}/${r.inteiro('parcelas_total')}',
+                                  if (r.str('status') != 'pendente')
+                                    formatarDataIso(
+                                        r.strN('data_recebimento') ??
+                                            r.strN('data_prevista'))
+                                  else if (r.strN('data_prevista') != null)
+                                    'vence ${formatarDataIso(r.strN('data_prevista'))}',
+                                ].join(' · '),
                                 style: texto.bodySmall
                                     ?.copyWith(color: esquema.onSurfaceVariant),
                               ),
+                              if (r.str('status') == 'pendente' &&
+                                  r.strN('data_prevista') != null &&
+                                  r.str('data_prevista').compareTo(hoje) < 0)
+                                const Padding(
+                                    padding: EdgeInsets.only(top: 6),
+                                    child: Etiqueta('Vencido',
+                                        tom: TomEtiqueta.erro)),
                               if (r.str('status') == 'pendente' ||
                                   (admin && r.str('status') == 'recebido'))
                                 Padding(
@@ -160,6 +234,13 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
                                           icon: const Icon(Icons.check),
                                           label: const Text(
                                               'Marcar como recebido'),
+                                        ),
+                                      if (admin &&
+                                          avulso(r) &&
+                                          r.str('status') == 'pendente')
+                                        TextButton(
+                                          onPressed: () => _cancelar(r),
+                                          child: const Text('Cancelar'),
                                         ),
                                       if (admin &&
                                           r.str('status') == 'recebido')
