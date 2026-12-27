@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
+import '../../core/data/contas.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
+import '../../core/ui/conta.dart';
 import '../../core/ui/desfazer.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/busca.dart';
@@ -37,17 +39,21 @@ class _PagamentosPageState extends ConsumerState<PagamentosPage> {
     );
   }
 
-  Future<void> _pagar(Json p) async {
-    final ok = await confirmar(context,
+  Future<void> _pagar(Json p, List<Json> contas) async {
+    final r = await confirmarComConta(context,
         titulo: 'Registrar o pagamento?',
         mensagem:
             '${p.strN('descricao') ?? 'Despesa'} · ${formatarMoeda(p.inteiro('valor_centavos'))}\n'
-            'Será baixada hoje e sairá do caixa. Você pode estornar depois.',
-        confirmacao: 'Pagar');
-    if (!ok) return;
+            'Será baixada hoje e o valor sai da conta. Você pode estornar depois.',
+        confirmacao: 'Pagar',
+        rotuloConta: 'Sai de qual conta?',
+        contas: contas,
+        sugerida: contaPadrao(contas));
+    if (r == null) return;
     await ref.read(armazemProvider).atualizar('pagamentos', p.str('id'), {
       'status': 'pago',
       'data_pagamento': dataSql(DateTime.now()),
+      if (r.conta != null) 'conta_id': r.conta,
     });
     if (mounted) avisar(context, 'Pagamento registrado.');
   }
@@ -81,7 +87,7 @@ class _PagamentosPageState extends ConsumerState<PagamentosPage> {
     return desfazerOperacao(context, ref,
         titulo: 'Estornar o pagamento?',
         mensagem:
-            '${p.strN('descricao') ?? 'Despesa'} volta para pendente e a saída é retirada do caixa.',
+            '${p.strN('descricao') ?? 'Despesa'} volta para pendente e o valor volta para a conta.',
         confirmacao: 'Estornar',
         rpc: 'estornar_pagamento',
         params: {'p_id': p.str('id')},
@@ -103,6 +109,9 @@ class _PagamentosPageState extends ConsumerState<PagamentosPage> {
   @override
   Widget build(BuildContext context) {
     final fornecedores = porId(lerTabela(ref, 'fornecedores'));
+    final todasContas = lerTabela(ref, 'contas_financeiras');
+    final contas = contasAtivas(todasContas);
+    final contasPorId = porId(todasContas);
     final lista = lerTabela(ref, 'pagamentos')
         .where((p) => p.str('status') == _status)
         .toList()
@@ -189,6 +198,10 @@ class _PagamentosPageState extends ConsumerState<PagamentosPage> {
                               if (p.inteiro('parcelas_total') > 0)
                                 '${p.flag('recorrente') ? 'fixa' : 'parcela'} ${p.inteiro('parcela_numero')}/${p.inteiro('parcelas_total')}',
                               'vence ${formatarDataIso(p.strN('vencimento'))}',
+                              if (p.str('status') == 'pago' &&
+                                  todasContas.length > 1 &&
+                                  contasPorId[p.strN('conta_id') ?? ''] != null)
+                                'pago com ${contasPorId[p.str('conta_id')]!.str('nome')}',
                             ].join(' · '),
                             style: texto.bodySmall
                                 ?.copyWith(color: esquema.onSurfaceVariant),
@@ -206,7 +219,7 @@ class _PagamentosPageState extends ConsumerState<PagamentosPage> {
                               children: [
                                 if (p.str('status') == 'pendente') ...[
                                   FilledButton.tonalIcon(
-                                    onPressed: () => _pagar(p),
+                                    onPressed: () => _pagar(p, contas),
                                     icon: const Icon(Icons.check),
                                     label: const Text('Marcar como paga'),
                                   ),
@@ -275,6 +288,7 @@ class _DespesaSheetState extends ConsumerState<_DespesaSheet> {
   String? _fornecedorId;
   DateTime? _vencimento;
   bool _jaPaga = false;
+  String? _contaId;
   bool _salvando = false;
   String _tipo = 'unica'; // unica | parcelada | fixa
 
@@ -309,7 +323,7 @@ class _DespesaSheetState extends ConsumerState<_DespesaSheet> {
     return null;
   }
 
-  Future<void> _salvar() async {
+  Future<void> _salvar(String? conta) async {
     if (!_chave.currentState!.validate()) return;
     final valor = lerMoeda(_valor.text) ?? 0;
     if (valor <= 0) {
@@ -345,6 +359,7 @@ class _DespesaSheetState extends ConsumerState<_DespesaSheet> {
         'valor_centavos': valor,
         'vencimento': _vencimento == null ? null : dataSql(_vencimento!),
         'status': _jaPaga ? 'pago' : 'pendente',
+        if (_jaPaga && conta != null) 'conta_id': conta,
       });
     } else {
       // Parcelada: o valor total é dividido (as sobras de centavos vão para as primeiras).
@@ -371,6 +386,8 @@ class _DespesaSheetState extends ConsumerState<_DespesaSheet> {
   @override
   Widget build(BuildContext context) {
     final fornecedores = lerTabela(ref, 'fornecedores');
+    final contas = contasAtivas(lerTabela(ref, 'contas_financeiras'));
+    final conta = _contaId ?? contaPadrao(contas);
     final nomes = <String>{
       for (final c in lerTabela(ref, 'categorias_despesa')) c.str('nome'),
       if (_categoria != null) _categoria!,
@@ -510,9 +527,16 @@ class _DespesaSheetState extends ConsumerState<_DespesaSheet> {
                   value: _jaPaga,
                   onChanged: (v) => setState(() => _jaPaga = v),
                 ),
+              if (_tipo == 'unica' && _jaPaga)
+                CampoConta(
+                  contas: contas,
+                  valor: conta,
+                  rotulo: 'Saiu de qual conta?',
+                  aoEscolher: (v) => setState(() => _contaId = v),
+                ),
               const SizedBox(height: 4),
               FilledButton(
-                  onPressed: _salvando ? null : _salvar,
+                  onPressed: _salvando ? null : () => _salvar(conta),
                   child: Text(switch (_tipo) {
                     'parcelada' => 'Gerar parcelas',
                     'fixa' => 'Gerar despesas mensais',

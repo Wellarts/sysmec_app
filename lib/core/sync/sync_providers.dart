@@ -26,10 +26,12 @@ const _vendas = [
   'venda_devolucoes',
   'venda_devolucao_itens',
   'recebimentos',
+  // Só os nomes, para escolher onde o dinheiro entra. Os saldos são do admin.
+  'contas_financeiras',
 ];
 const _balcao = ['fornecedores', ..._vendas];
 const _gestao = [
-  'contas_financeiras',
+  'transferencias',
   'pagamentos',
   'categorias_despesa',
   'movimentos_estoque',

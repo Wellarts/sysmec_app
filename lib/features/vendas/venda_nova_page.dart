@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
+import '../../core/data/contas.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/selecionar.dart';
@@ -12,6 +12,7 @@ import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
 import '../pecas/pecas_page.dart';
+import 'pagamento_dialog.dart';
 import 'venda_detalhe_page.dart';
 
 class _ItemCarrinho {
@@ -29,6 +30,9 @@ class _Pagamento {
 
   final String forma;
   final int valor;
+
+  /// null = a sugerida para a forma.
+  String? contaId;
 }
 
 /// Venda de balcão: carrinho de peças, cliente opcional, desconto e pagamentos.
@@ -140,44 +144,31 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
     }
   }
 
-  void _pagarRestante(String forma) {
-    if (_restante <= 0) return;
-    setState(() => _pagamentos.add(_Pagamento(forma, _restante)));
-  }
-
-  Future<void> _pagarParcial(String forma) async {
-    final controlador = TextEditingController();
-    final valor = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Valor em ${rotulosForma[forma]}'),
-        content: TextField(
-          controller: controlador,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: decoracaoCampo(ctx, 'Valor', icone: Icons.attach_money),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, lerMoeda(controlador.text)),
-              child: const Text('Adicionar')),
-        ],
-      ),
-    );
-    if (valor == null || valor <= 0) return;
-    setState(() => _pagamentos
-        .add(_Pagamento(forma, valor > _restante ? _restante : valor)));
+  Future<void> _adicionarPagamento(String forma, List<Json> contas) async {
+    final r = await pedirPagamento(context,
+        forma: forma, restante: _restante, contas: contas);
+    if (r == null || !mounted) return;
+    setState(
+        () => _pagamentos.add(_Pagamento(forma, r.valor)..contaId = r.conta));
   }
 
   /// Usa o saldo atual da peça: a do carrinho é uma cópia de quando foi adicionada.
   bool _semEstoque(_ItemCarrinho i, Map<String, Json> pecas) =>
       i.quantidade > disponivel(pecas[i.peca.str('id')] ?? i.peca);
 
-  Future<void> _concluir(
-      Map<String, Json> pecas, List<Json> parametros) async {
+  Future<void> _trocarConta(_Pagamento p, List<Json> contas) async {
+    final id = await escolher<String>(context,
+        titulo: 'Entra em qual conta?',
+        opcoes: [
+          for (final c in contas)
+            Opcao<String>(
+                c.str('id'), c.str('nome'), rotulosTipoConta[c.str('tipo')])
+        ]);
+    if (id != null && mounted) setState(() => p.contaId = id);
+  }
+
+  Future<void> _concluir(Map<String, Json> pecas, List<Json> parametros,
+      List<Json> contas) async {
     if (_itens.isEmpty) return avisar(context, 'Adicione ao menos uma peça.');
     if (_restante != 0)
       return avisar(context, 'Os pagamentos precisam somar o total da venda.');
@@ -223,6 +214,8 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
             'valor_centavos': p.valor,
             'parcelas': 1,
             'status': p.forma == 'fiado' ? 'pendente' : 'recebido',
+            if (p.forma != 'fiado')
+              'conta_id': p.contaId ?? contaPadrao(contas, p.forma),
           }
       ];
       final venda = {
@@ -268,6 +261,8 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
         lerTabela(ref, 'pecas').where((p) => p.flag('ativo')).toList();
     final pecasPorId = porId(pecas);
     final parametros = lerTabela(ref, 'parametros');
+    final contas = contasAtivas(lerTabela(ref, 'contas_financeiras'));
+    final contasPorId = porId(contas);
     final clientes = lerClientes(ref);
     final texto = Theme.of(context).textTheme;
     final esquema = Theme.of(context).colorScheme;
@@ -368,21 +363,18 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
                 runSpacing: 8,
                 children: [
                   for (final f in formasAceitas(parametros))
-                    GestureDetector(
-                      onLongPress:
-                          _restante > 0 ? () => _pagarParcial(f) : null,
-                      child: ActionChip(
-                        label: Text(rotulosForma[f]!),
-                        onPressed:
-                            _restante > 0 ? () => _pagarRestante(f) : null,
-                      ),
+                    ActionChip(
+                      label: Text(rotulosForma[f]!),
+                      onPressed: _restante > 0
+                          ? () => _adicionarPagamento(f, contas)
+                          : null,
                     ),
                 ],
               ),
               const Padding(
                 padding: EdgeInsets.only(top: 6),
                 child: Text(
-                    'Toque para receber o restante; segure para informar outro valor (pagamento dividido).',
+                    'Escolha a forma e confirme o valor. Para dividir, informe só uma parte e depois escolha outra forma.',
                     style: TextStyle(fontSize: 12)),
               ),
               for (final (indice, p) in _pagamentos.indexed)
@@ -391,6 +383,13 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
                   leading: const Icon(Icons.payments_outlined),
                   title: Text(
                       '${rotulosForma[p.forma]} · ${formatarMoeda(p.valor)}'),
+                  subtitle: contas.length < 2 || p.forma == 'fiado'
+                      ? null
+                      : Text(
+                          'Entra em ${contasPorId[p.contaId ?? contaPadrao(contas, p.forma)]?.str('nome') ?? 'Caixa'} · toque para trocar'),
+                  onTap: contas.length < 2 || p.forma == 'fiado'
+                      ? null
+                      : () => _trocarConta(p, contas),
                   trailing: IconButton(
                     icon: const Icon(Icons.close),
                     onPressed: () =>
@@ -404,7 +403,7 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
               FilledButton.icon(
                 onPressed: (_salvando || _itens.isEmpty || _restante != 0)
                     ? null
-                    : () => _concluir(pecasPorId, parametros),
+                    : () => _concluir(pecasPorId, parametros, contas),
                 icon: _salvando
                     ? const SizedBox(
                         height: 18,

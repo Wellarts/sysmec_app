@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
+import '../../core/data/contas.dart';
 import '../../core/ui/campos.dart';
+import '../../core/ui/conta.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/calculos.dart';
 import '../../core/util/formatos.dart';
@@ -32,6 +34,7 @@ class _RecebimentoAvulsoSheetState
   bool _parcelado = false;
   String? _escolhida;
   String? _clienteId;
+  String? _contaId;
   DateTime _vencimento = DateTime.now();
 
   /// Único: o valor todo já entrou. Parcelado: a primeira parcela já entrou.
@@ -60,7 +63,7 @@ class _RecebimentoAvulsoSheetState
     if (d != null) setState(() => _vencimento = d);
   }
 
-  Future<void> _salvar(String forma) async {
+  Future<void> _salvar(String forma, String? conta) async {
     if (!_chave.currentState!.validate()) return;
     final valor = lerMoeda(_valor.text) ?? 0;
     final total = _quantidade;
@@ -98,6 +101,7 @@ class _RecebimentoAvulsoSheetState
               ? hoje
               : dataSql(somarMeses(_vencimento, i)),
           if (entrou) 'data_recebimento': hoje,
+          if (entrou && conta != null) 'conta_id': conta,
           'status': entrou ? 'recebido' : 'pendente',
           if (_parcelado) 'parcela_numero': i + 1,
           if (_parcelado) 'parcelas_total': total,
@@ -114,6 +118,8 @@ class _RecebimentoAvulsoSheetState
   Widget build(BuildContext context) {
     final formas = formasAceitas(lerTabela(ref, 'parametros'));
     final forma = _escolhida ?? (formas.contains('pix') ? 'pix' : formas.first);
+    final contas = contasAtivas(lerTabela(ref, 'contas_financeiras'));
+    final conta = _contaId ?? contaPadrao(contas, forma);
     final clientes = lerClientes(ref);
     final texto = Theme.of(context).textTheme;
     final esquema = Theme.of(context).colorScheme;
@@ -189,7 +195,10 @@ class _RecebimentoAvulsoSheetState
                 obrigatorio: true,
                 opcoes: [for (final f in formas) Opcao(f, rotulosForma[f]!)],
                 valor: forma,
-                aoEscolher: (v) => setState(() => _escolhida = v),
+                aoEscolher: (v) => setState(() {
+                  _escolhida = v;
+                  _contaId = null;
+                }),
               ),
               if (!_parcelado && (forma == 'credito' || forma == 'debito'))
                 CampoMoeda(
@@ -201,9 +210,16 @@ class _RecebimentoAvulsoSheetState
                   title: Text(_parcelado
                       ? 'Primeira parcela já recebida'
                       : 'Já recebido'),
-                  subtitle: const Text('Entra no caixa hoje'),
+                  subtitle: const Text('Entra na conta hoje'),
                   value: _jaRecebido,
                   onChanged: (v) => setState(() => _jaRecebido = v),
+                ),
+              if (_jaRecebido && forma != 'fiado')
+                CampoConta(
+                  contas: contas,
+                  valor: conta,
+                  rotulo: 'Entrou em qual conta?',
+                  aoEscolher: (v) => setState(() => _contaId = v),
                 ),
               if (mostraData)
                 InkWell(
@@ -228,7 +244,7 @@ class _RecebimentoAvulsoSheetState
                 ),
               const SizedBox(height: 16),
               FilledButton(
-                onPressed: _salvando ? null : () => _salvar(forma),
+                onPressed: _salvando ? null : () => _salvar(forma, conta),
                 child:
                     Text(_parcelado ? 'Lançar parcelas' : 'Lançar recebimento'),
               ),

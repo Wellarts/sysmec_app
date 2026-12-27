@@ -86,6 +86,8 @@ class _RevisaoAlteracoesPageState extends ConsumerState<RevisaoAlteracoesPage> {
       for (final v in lerTabela(ref, 'veiculos')) v.str('id'): rotuloVeiculo(v),
       for (final p in lerTabela(ref, 'pecas')) p.str('id'): p.str('nome'),
       for (final m in lerTabela(ref, 'mecanicos')) m.str('id'): m.str('nome'),
+      for (final c in lerTabela(ref, 'contas_financeiras'))
+        c.str('id'): c.str('nome'),
       for (final o in lerTabela(ref, 'ordens_servico'))
         if (o.strN('numero') != null) o.str('id'): 'OS #${o.str('numero')}',
       // Registros que também estão nesta lista e ainda não existem no sistema.

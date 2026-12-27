@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
+import '../../core/data/contas.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
+import '../../core/ui/conta.dart';
 import '../../core/util/calculos.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
@@ -25,17 +27,21 @@ class RecebimentosPage extends ConsumerStatefulWidget {
 class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
   String _status = 'pendente';
 
-  Future<void> _baixar(Json r) async {
-    final ok = await confirmar(context,
+  Future<void> _baixar(Json r, List<Json> contas) async {
+    final escolha = await confirmarComConta(context,
         titulo: 'Confirmar o recebimento?',
         mensagem:
-            '${formatarMoeda(r.inteiro('valor_centavos'))} entram no caixa hoje. '
+            '${formatarMoeda(r.inteiro('valor_centavos'))} entram na conta hoje. '
             'O administrador pode estornar depois.',
-        confirmacao: 'Receber');
-    if (!ok) return;
+        confirmacao: 'Receber',
+        rotuloConta: 'Entra em qual conta?',
+        contas: contas,
+        sugerida: contaPadrao(contas, r.str('forma')));
+    if (escolha == null) return;
     await ref.read(armazemProvider).atualizar('recebimentos', r.str('id'), {
       'status': 'recebido',
       'data_recebimento': dataSql(DateTime.now()),
+      if (escolha.conta != null) 'conta_id': escolha.conta,
     });
     if (mounted) avisar(context, 'Recebimento registrado.');
   }
@@ -44,7 +50,7 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
     final ok = await confirmar(context,
         titulo: 'Estornar recebimento?',
         mensagem:
-            'A entrada no caixa será estornada e as comissões relacionadas serão revertidas.',
+            'O valor sai da conta em que entrou e as comissões relacionadas serão revertidas.',
         confirmacao: 'Estornar');
     if (!ok) return;
     await ref
@@ -83,6 +89,9 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
     final ordens = porId(lerTabela(ref, 'ordens_servico'));
     final vendas = porId(lerTabela(ref, 'vendas'));
     final clientes = lerClientes(ref);
+    final todasContas = lerTabela(ref, 'contas_financeiras');
+    final contas = contasAtivas(todasContas);
+    final contasPorId = porId(todasContas);
     final esquema = Theme.of(context).colorScheme;
     final texto = Theme.of(context).textTheme;
     final admin = widget.perfil.funcao == Funcao.admin;
@@ -210,6 +219,11 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
                                             r.strN('data_prevista'))
                                   else if (r.strN('data_prevista') != null)
                                     'vence ${formatarDataIso(r.strN('data_prevista'))}',
+                                  if (r.str('status') == 'recebido' &&
+                                      todasContas.length > 1 &&
+                                      contasPorId[r.strN('conta_id') ?? ''] !=
+                                          null)
+                                    contasPorId[r.str('conta_id')]!.str('nome'),
                                 ].join(' · '),
                                 style: texto.bodySmall
                                     ?.copyWith(color: esquema.onSurfaceVariant),
@@ -230,7 +244,7 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
                                     children: [
                                       if (r.str('status') == 'pendente')
                                         FilledButton.tonalIcon(
-                                          onPressed: () => _baixar(r),
+                                          onPressed: () => _baixar(r, contas),
                                           icon: const Icon(Icons.check),
                                           label: const Text(
                                               'Marcar como recebido'),

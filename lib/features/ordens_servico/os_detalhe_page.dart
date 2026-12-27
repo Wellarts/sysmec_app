@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
+import '../../core/data/contas.dart';
 import '../../core/ui/campos.dart';
+import '../../core/ui/conta.dart';
 import '../../core/ui/desfazer.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/documento_pdf.dart';
@@ -745,6 +747,7 @@ class _RecebimentoOsSheetState extends ConsumerState<RecebimentoOsSheet> {
   final _taxa = TextEditingController();
   final _parcelas = TextEditingController(text: '1');
   String? _escolhida;
+  String? _contaId;
   bool _jaRecebido = true;
 
   @override
@@ -755,7 +758,7 @@ class _RecebimentoOsSheetState extends ConsumerState<RecebimentoOsSheet> {
     super.dispose();
   }
 
-  Future<void> _salvar(String forma) async {
+  Future<void> _salvar(String forma, Json? conta) async {
     if (!_chave.currentState!.validate()) return;
     final valor = lerMoeda(_valor.text) ?? 0;
     if (valor <= 0) {
@@ -767,7 +770,7 @@ class _RecebimentoOsSheetState extends ConsumerState<RecebimentoOsSheet> {
         titulo: 'Registrar o recebimento?',
         mensagem:
             '${formatarMoeda(valor)} em ${rotulosForma[forma]}'
-            '${recebido ? ', entra no caixa hoje' : ', fica pendente'}. '
+            '${recebido ? ', entra hoje em ${conta?.str('nome') ?? 'Caixa'}' : ', fica pendente'}. '
             'O administrador pode estornar depois.',
         confirmacao: 'Registrar');
     if (!confirmou) return;
@@ -778,6 +781,7 @@ class _RecebimentoOsSheetState extends ConsumerState<RecebimentoOsSheet> {
       'valor_centavos': valor,
       'taxa_centavos': lerMoeda(_taxa.text) ?? 0,
       'parcelas': int.tryParse(_parcelas.text.trim()) ?? 1,
+      if (recebido && conta != null) 'conta_id': conta.str('id'),
       'status': recebido ? 'recebido' : 'pendente',
     });
     if (mounted) Navigator.of(context).pop();
@@ -788,6 +792,8 @@ class _RecebimentoOsSheetState extends ConsumerState<RecebimentoOsSheet> {
     final formas = formasAceitas(lerTabela(ref, 'parametros'));
     final forma = _escolhida ?? (formas.contains('pix') ? 'pix' : formas.first);
     final cartao = forma == 'credito' || forma == 'debito';
+    final contas = contasAtivas(lerTabela(ref, 'contas_financeiras'));
+    final contaId = _contaId ?? contaPadrao(contas, forma);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
@@ -811,6 +817,7 @@ class _RecebimentoOsSheetState extends ConsumerState<RecebimentoOsSheet> {
                 valor: forma,
                 aoEscolher: (v) => setState(() {
                   _escolhida = v;
+                  _contaId = null;
                   if (v == 'fiado' || v == 'boleto') _jaRecebido = false;
                 }),
               ),
@@ -832,8 +839,19 @@ class _RecebimentoOsSheetState extends ConsumerState<RecebimentoOsSheet> {
                   value: _jaRecebido,
                   onChanged: (v) => setState(() => _jaRecebido = v),
                 ),
+              if (_jaRecebido && forma != 'fiado')
+                CampoConta(
+                  contas: contas,
+                  valor: contaId,
+                  rotulo: 'Entrou em qual conta?',
+                  aoEscolher: (v) => setState(() => _contaId = v),
+                ),
               FilledButton(
-                  onPressed: () => _salvar(forma),
+                  onPressed: () => _salvar(
+                      forma,
+                      contas
+                          .where((c) => c.str('id') == contaId)
+                          .firstOrNull),
                   child: const Text('Salvar recebimento')),
             ],
           ),

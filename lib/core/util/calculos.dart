@@ -43,6 +43,8 @@ const _rotulosCategoria = {
   'comissoes': 'Comissões',
   'compra_pecas': 'Compra de peças',
   'devolucao_venda': 'Devolução de venda',
+  'saldo_inicial': 'Saldo inicial',
+  'transferencia': 'Transferência entre contas',
 };
 
 String rotuloCategoria(String categoria) =>

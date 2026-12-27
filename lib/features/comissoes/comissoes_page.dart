@@ -5,11 +5,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
+import '../../core/data/contas.dart';
 import '../../core/providers.dart';
 import '../../core/sync/sync_providers.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/desfazer.dart';
 import '../../core/ui/cartao.dart';
+import '../../core/ui/conta.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/calculos.dart';
 import '../../core/util/erros.dart';
@@ -172,9 +174,7 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
     final fechamentos =
         _admin ? lerTabela(ref, 'fechamentos_comissao') : const <Json>[];
     final contas = _admin
-        ? lerTabela(ref, 'contas_financeiras')
-            .where((c) => c.flag('ativa'))
-            .toList()
+        ? contasAtivas(lerTabela(ref, 'contas_financeiras'))
         : const <Json>[];
     final esquema = Theme.of(context).colorScheme;
     final texto = Theme.of(context).textTheme;
@@ -389,7 +389,7 @@ class _FecharDialogState extends State<_FecharDialog> {
   late String? _beneficiario = widget.beneficiarios.length == 1
       ? widget.beneficiarios.keys.first
       : null;
-  String? _conta;
+  late String? _conta = contaPadrao(widget.contas);
   late DateTime _inicio;
   late DateTime _fim;
 
@@ -454,15 +454,11 @@ class _FecharDialogState extends State<_FecharDialog> {
               ),
             ),
             const SizedBox(height: 12),
-            CampoEscolha<String>(
-              rotulo: 'Conta de saída (opcional)',
-              opcoes: [
-                for (final c in widget.contas)
-                  Opcao<String>(c.str('id'), c.str('nome'))
-              ],
+            CampoConta(
+              contas: widget.contas,
               valor: _conta,
+              rotulo: 'Sai de qual conta?',
               aoEscolher: (v) => setState(() => _conta = v),
-              aoLimpar: () => setState(() => _conta = null),
             ),
           ],
         ),

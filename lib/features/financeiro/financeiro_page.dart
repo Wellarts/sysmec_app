@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
+import '../../core/data/contas.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/selecionar.dart';
@@ -60,6 +61,9 @@ class _CaixaTab extends ConsumerStatefulWidget {
 class _CaixaTabState extends ConsumerState<_CaixaTab> {
   String _periodo = 'mes';
 
+  /// null = todas as contas.
+  String? _contaId;
+
   DateTime? _inicio() {
     final hoje = DateTime.now();
     final base = DateTime(hoje.year, hoje.month, hoje.day);
@@ -74,7 +78,14 @@ class _CaixaTabState extends ConsumerState<_CaixaTab> {
   @override
   Widget build(BuildContext context) {
     final inicio = _inicio();
+    final contas = contasOrdenadas(lerTabela(ref, 'contas_financeiras'));
+    final nomes = {for (final c in contas) c.str('id'): c.str('nome')};
+    // O saldo inicial não é movimento: aparece só na tela de contas.
     final todos = lerTabela(ref, 'lancamentos').where(_realizado).where((l) {
+      if (l.str('origem') == origemSaldoInicial) return false;
+      // Com todas as contas, a saída de uma e a entrada na outra se anulam.
+      if (_contaId == null && ehTransferencia(l)) return false;
+      if (_contaId != null && l.str('conta_id') != _contaId) return false;
       if (inicio == null) return true;
       final d = DateTime.tryParse(_dia(l) ?? '');
       return d != null && !d.isBefore(inicio);
@@ -112,6 +123,25 @@ class _CaixaTabState extends ConsumerState<_CaixaTab> {
               ),
           ],
         ),
+        if (contas.length > 1) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('Todas as contas'),
+                selected: _contaId == null,
+                onSelected: (_) => setState(() => _contaId = null),
+              ),
+              for (final c in contas)
+                ChoiceChip(
+                  label: Text(c.str('nome')),
+                  selected: _contaId == c.str('id'),
+                  onSelected: (_) => setState(() => _contaId = c.str('id')),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 12),
         Row(
           children: [
@@ -123,7 +153,7 @@ class _CaixaTabState extends ConsumerState<_CaixaTab> {
                 child: _Resumo('Saídas', formatarMoeda(saidas), esquema.error)),
             const SizedBox(width: 8),
             Expanded(
-                child: _Resumo('Saldo', formatarMoeda(entradas - saidas),
+                child: _Resumo('Resultado', formatarMoeda(entradas - saidas),
                     esquema.primary)),
           ],
         ),
@@ -153,7 +183,8 @@ class _CaixaTabState extends ConsumerState<_CaixaTab> {
                   l.strN('descricao') ??
                       rotuloCategoria(l.str('categoria', 'Lançamento'))),
               subtitle: Text(
-                  '${formatarDataIso(_dia(l))}${l.strN('categoria') == null ? '' : ' · ${rotuloCategoria(l.str('categoria'))}'}'),
+                  '${formatarDataIso(_dia(l))}${l.strN('categoria') == null ? '' : ' · ${rotuloCategoria(l.str('categoria'))}'}'
+                  '${contas.length > 1 ? ' · ${nomes[l.str('conta_id')] ?? 'Conta'}' : ''}'),
               trailing: Text(
                 '${l.str('tipo') == 'entrada' ? '+' : '-'} ${formatarMoeda(l.inteiro('valor_centavos'))}',
                 style: texto.titleSmall?.copyWith(
@@ -230,11 +261,10 @@ class _FechamentoTabState extends ConsumerState<_FechamentoTab> {
 
   @override
   Widget build(BuildContext context) {
-    final contas = lerTabela(ref, 'contas_financeiras')
-        .where((c) => c.flag('ativa'))
-        .toList();
-    final contaEfetiva = _contaId ??
-        contas.where((c) => c.str('tipo') == 'caixa').firstOrNull?.strN('id');
+    final todasContas = lerTabela(ref, 'contas_financeiras');
+    final contas = contasAtivas(todasContas);
+    final nomes = {for (final c in todasContas) c.str('id'): c.str('nome')};
+    final contaEfetiva = _contaId ?? contaPadrao(contas);
     final lancamentos = lerTabela(ref, 'lancamentos');
     final fechamentos = [...lerTabela(ref, 'fechamentos_caixa')]
       ..sort((a, b) => b.str('data').compareTo(a.str('data')));
@@ -294,7 +324,7 @@ class _FechamentoTabState extends ConsumerState<_FechamentoTab> {
             padding: const EdgeInsets.only(bottom: 12),
             child: Etiqueta(
               diferenca == 0
-                  ? 'Caixa bate'
+                  ? 'O saldo bate'
                   : 'Diferença: ${formatarMoeda(diferenca)}',
               tom: diferenca == 0 ? TomEtiqueta.sucesso : TomEtiqueta.alerta,
             ),
@@ -306,7 +336,7 @@ class _FechamentoTabState extends ConsumerState<_FechamentoTab> {
                   final ok = await confirmar(context,
                       titulo: 'Registrar o fechamento do caixa?',
                       mensagem:
-                          'Dia ${formatarData(_data)} · contado ${formatarMoeda(contado)} · '
+                          '${nomes[contaEfetiva] ?? 'Conta'} · dia ${formatarData(_data)} · contado ${formatarMoeda(contado)} · '
                           'sistema ${formatarMoeda(saldoSistema)}. '
                           'Você pode desfazer depois.',
                       confirmacao: 'Registrar');
@@ -332,7 +362,10 @@ class _FechamentoTabState extends ConsumerState<_FechamentoTab> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.lock_clock_outlined),
-              title: Text(formatarDataIso(f.strN('data'))),
+              title: Text([
+                formatarDataIso(f.strN('data')),
+                if (todasContas.length > 1) nomes[f.str('conta_id')] ?? 'Conta',
+              ].join(' · ')),
               subtitle: Text(
                   'Contado ${formatarMoeda(f.inteiro('saldo_contado_centavos'))} · '
                   'Sistema ${formatarMoeda(f.inteiro('saldo_sistema_centavos'))}'),

@@ -46,6 +46,7 @@ const _rotulosCampo = {
   'mecanico_id': 'Mecânico',
   'mecanico_responsavel_id': 'Responsável',
   'os_id': 'Ordem de serviço',
+  'conta_id': 'Conta',
 };
 
 const _rotulosTipo = {

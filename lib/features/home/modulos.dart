@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../auth/perfil.dart';
 import '../clientes/clientes_page.dart';
 import '../comissoes/comissoes_page.dart';
+import '../contas/contas_page.dart';
 import '../equipe/equipe_page.dart';
 import '../financeiro/financeiro_page.dart';
 import '../ordens_servico/os_page.dart';
@@ -86,6 +87,12 @@ final _todos = <Modulo>[
     icone: Icons.account_balance_wallet_outlined,
     funcoes: {Funcao.admin},
     conteudo: (perfil) => FinanceiroPage(perfil: perfil),
+  ),
+  Modulo(
+    titulo: 'Contas',
+    icone: Icons.account_balance_outlined,
+    funcoes: {Funcao.admin},
+    conteudo: (perfil) => ContasPage(perfil: perfil),
   ),
   Modulo(
     titulo: 'Comissões',
