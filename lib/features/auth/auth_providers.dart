@@ -50,7 +50,7 @@ final perfilProvider = FutureProvider<Perfil?>((ref) async {
         .maybeSingle();
     if (linha == null) {
       final situacao = await buscarSituacao(client);
-      await db.removerPerfilCache();
+      await db.limparMenosPendentes();
       if (situacao != null && situacao['ativo'] == false) {
         throw AcessoDesativado(
           oficina: situacao['oficina'] as String? ?? 'oficina',

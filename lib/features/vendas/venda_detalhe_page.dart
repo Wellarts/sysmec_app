@@ -158,8 +158,22 @@ class VendaDetalhePage extends ConsumerWidget {
     final vendedor = usuarios[venda.strN('vendedor_id') ?? '']?.str('nome') ??
         (venda.strN('vendedor_id') == null ? perfil.nome : null);
 
+    String nomeDevolvido(Json d) =>
+        pecas[itens
+                    .where((i) => i.str('id') == d.str('venda_item_id'))
+                    .firstOrNull
+                    ?.str('peca_id') ??
+                '']
+            ?.str('nome') ??
+        'Peça';
+    final avisos = avisosComprovante(status, [
+      for (final d in itensDevolvidos)
+        (nome: nomeDevolvido(d), quantidade: d.decimal('quantidade')),
+    ]);
+
     final documento = DocumentoComercial(
-      titulo: 'Comprovante de venda',
+      titulo: avisos.titulo,
+      observacao: avisos.observacao,
       oficina: cab.nome,
       documentoOficina: cab.documento,
       telefoneOficina: cab.telefone,
@@ -267,7 +281,7 @@ class VendaDetalhePage extends ConsumerWidget {
                 const TituloSecao('Devoluções'),
                 for (final d in itensDevolvidos)
                   Text('- ${formatarQuantidade(d.decimal('quantidade'))} x '
-                      '${pecas[itens.where((i) => i.str('id') == d.str('venda_item_id')).firstOrNull?.str('peca_id') ?? '']?.str('nome') ?? 'Peça'}'),
+                      '${nomeDevolvido(d)}'),
               ],
               const TituloSecao('Comprovante'),
               BotoesDocumento(

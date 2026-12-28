@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sysmec/core/data/armazem.dart';
 import 'package:sysmec/core/database/app_database.dart';
+import 'package:sysmec/core/util/json.dart';
 
 void main() {
   late AppDatabase db;
@@ -52,6 +53,17 @@ void main() {
     final itens = await fila();
     expect(itens.last.operacao, 'update');
     expect(jsonDecode(itens.last.payload), {'modelo': 'Uno'});
+  });
+
+  test('formulário envia só o que mudou, e nada se nada mudou', () async {
+    final antes = {'modelo': 'Gol', 'cor': 'Prata', 'ano': 2015};
+    expect(camposAlterados(antes, {'modelo': 'Gol', 'cor': null, 'ano': 2016}),
+        {'cor': null, 'ano': 2016});
+
+    final id =
+        await armazem.inserir('veiculos', {'oficina_id': 'of1', ...antes});
+    await armazem.atualizar('veiculos', id, camposAlterados(antes, antes));
+    expect(await fila(), hasLength(1));
   });
 
   test('excluir é lógico: some das listas e envia deleted_at', () async {
@@ -147,8 +159,8 @@ void main() {
 
     await db.atualizarPerfil({...perfil, 'funcao': 'atendente'});
     expect(await db.select(db.registros).get(), isEmpty);
-    expect((await db.select(db.syncEstado).get()).map((e) => e.chave),
-        ['perfil']);
+    expect(
+        (await db.select(db.syncEstado).get()).map((e) => e.chave), ['perfil']);
     expect(await db.select(db.syncOutbox).get(), hasLength(1));
     expect(await db.lerPerfilCache(), contains('atendente'));
   });

@@ -12,6 +12,7 @@ import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
 import '../vendas/vendas_page.dart';
+import '../../core/ui/seletor.dart';
 import 'recebimento_avulso_sheet.dart';
 
 /// Contas a receber e recebidos: OS, vendas e avulsos.
@@ -136,29 +137,24 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                      child: SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(
-                          value: 'pendente', label: Text('A receber')),
-                      ButtonSegment(
-                          value: 'recebido', label: Text('Recebidos')),
-                      ButtonSegment(
-                          value: 'estornado', label: Text('Estornados')),
-                    ],
-                    selected: {_status},
-                    onSelectionChanged: (s) =>
-                        setState(() => _status = s.first),
-                  )),
-                  const SizedBox(width: 8),
-                  FilledButton.tonalIcon(
-                    onPressed: _novo,
-                    icon: const Icon(Icons.add),
-                    label: const Text('Avulso'),
-                  ),
-                ],
+              child: SeletorComAcao(
+                seletor: SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(
+                        value: 'pendente', label: RotuloSeletor('A receber')),
+                    ButtonSegment(
+                        value: 'recebido', label: RotuloSeletor('Recebidos')),
+                    ButtonSegment(
+                        value: 'estornado', label: RotuloSeletor('Estornados')),
+                  ],
+                  selected: {_status},
+                  onSelectionChanged: (s) => setState(() => _status = s.first),
+                ),
+                acao: FilledButton.tonalIcon(
+                  onPressed: _novo,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Avulso'),
+                ),
               ),
             ),
             Padding(

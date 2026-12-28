@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/ui/seletor.dart';
 
 const _chave = 'tema_modo';
 
@@ -17,8 +18,8 @@ class TemaModoNotifier extends Notifier<ThemeMode> {
   @override
   ThemeMode build() {
     final salvo = ref.read(prefsProvider).getString(_chave);
-    return ThemeMode.values.firstWhere((m) => m.name == salvo,
-        orElse: () => ThemeMode.system);
+    return ThemeMode.values
+        .firstWhere((m) => m.name == salvo, orElse: () => ThemeMode.system);
   }
 
   Future<void> definir(ThemeMode modo) async {
@@ -57,15 +58,15 @@ class _FolhaTema extends ConsumerWidget {
                 ButtonSegment(
                     value: ThemeMode.system,
                     icon: Icon(Icons.brightness_auto_outlined),
-                    label: Text('Automático')),
+                    label: RotuloSeletor('Automático')),
                 ButtonSegment(
                     value: ThemeMode.light,
                     icon: Icon(Icons.light_mode_outlined),
-                    label: Text('Claro')),
+                    label: RotuloSeletor('Claro')),
                 ButtonSegment(
                     value: ThemeMode.dark,
                     icon: Icon(Icons.dark_mode_outlined),
-                    label: Text('Escuro')),
+                    label: RotuloSeletor('Escuro')),
               ],
               selected: {atual},
               onSelectionChanged: (v) =>

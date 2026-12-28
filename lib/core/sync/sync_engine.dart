@@ -14,7 +14,7 @@ import 'envio_desativado.dart';
 ///
 /// Contrato com o servidor (veja supabase/README.md):
 ///  * ENVIO: INSERT com "ignorar duplicados" e UPDATE só com os campos alterados.
-///    Nunca enviar created_at, updated_at, numero, saldos de estoque ou totais.
+///    Nunca enviar created_at (exceto o da OS), updated_at, numero, saldos de estoque ou totais.
 ///    Operações compostas (ex.: venda) vão em uma única chamada de função ('rpc').
 ///  * RECEBIMENTO: incremental por updated_at, com margem de segurança no
 ///    início de cada rodada. Registros apagados chegam com deleted_at.

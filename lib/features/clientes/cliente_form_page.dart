@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/localidades.dart';
 import '../../core/util/mascaras.dart';
 import '../auth/perfil.dart';
+import 'cliente_historico.dart';
 import 'clientes_repository.dart';
 
 /// Cadastro e edição de cliente. O mecânico pode cadastrar, mas só admin e
@@ -34,6 +36,7 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
   String? _estado;
   String? _cidade;
   bool _carregando = true;
+  Cliente? _aoAbrir;
 
   bool get _novo => widget.clienteId == null;
   bool get _podeEditar => _novo || widget.perfil.funcao != Funcao.mecanico;
@@ -51,6 +54,7 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
             ..where((t) => t.id.equals(widget.clienteId!)))
           .getSingleOrNull();
       if (c != null) {
+        _aoAbrir = c;
         _nome.text = c.nome;
         _telefone.text = formatarTelefone(c.telefone ?? '');
         _whatsapp.text = formatarTelefone(c.whatsapp ?? '');
@@ -85,6 +89,7 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
     if (!_chave.currentState!.validate()) return;
     final id = await ref.read(clientesRepositoryProvider).salvar(
           id: widget.clienteId,
+          antes: _aoAbrir,
           oficinaId: widget.perfil.oficinaId,
           nome: _nome.text,
           telefone: _telefone.text,
@@ -132,7 +137,8 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
         Opcao<String>(c, c),
     ];
 
-    return Scaffold(
+    final cadastro = _cadastro(opcoesEstados, opcoesCidades);
+    final pagina = Scaffold(
       appBar: AppBar(
         title: Text(_novo ? 'Novo cliente' : 'Cliente'),
         actions: [
@@ -142,112 +148,127 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
                 tooltip: 'Excluir',
                 onPressed: _excluir),
         ],
+        bottom: _novo
+            ? null
+            : const TabBar(
+                tabs: [Tab(text: 'Cadastro'), Tab(text: 'Histórico')]),
       ),
       body: _carregando
           ? const Center(child: CircularProgressIndicator())
-          : Form(
-              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
-              key: _chave,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  CampoTexto(
-                    controlador: _nome,
-                    rotulo: 'Nome',
-                    icone: Icons.person_outline,
-                    obrigatorio: true,
-                    habilitado: _podeEditar,
-                    capitalizacao: TextCapitalization.words,
-                  ),
-                  CampoTexto(
-                    controlador: _telefone,
-                    rotulo: 'Telefone',
-                    icone: Icons.phone_outlined,
-                    dica: '(00) 00000-0000',
-                    habilitado: _podeEditar,
-                    teclado: TextInputType.phone,
-                    formatadores: [telefoneFormatter],
-                    validador: validarTelefone,
-                  ),
-                  CampoTexto(
-                    controlador: _whatsapp,
-                    rotulo: 'WhatsApp',
-                    icone: Icons.chat_outlined,
-                    dica: '(00) 00000-0000',
-                    habilitado: _podeEditar,
-                    teclado: TextInputType.phone,
-                    formatadores: [telefoneFormatter],
-                    validador: validarTelefone,
-                  ),
-                  CampoTexto(
-                    controlador: _documento,
-                    rotulo: 'CPF ou CNPJ',
-                    icone: Icons.badge_outlined,
-                    dica: '000.000.000-00',
-                    habilitado: _podeEditar,
-                    teclado: TextInputType.number,
-                    formatadores: [cpfCnpjFormatter],
-                    validador: validarCpfCnpj,
-                  ),
-                  CampoTexto(
-                    controlador: _email,
-                    rotulo: 'E-mail',
-                    icone: Icons.mail_outline,
-                    dica: 'nome@exemplo.com',
-                    habilitado: _podeEditar,
-                    teclado: TextInputType.emailAddress,
-                    formatadores: [emailFormatter],
-                    validador: validarEmailCampo,
-                  ),
-                  CampoTexto(
-                    controlador: _endereco,
-                    rotulo: 'Endereço',
-                    icone: Icons.home_outlined,
-                    habilitado: _podeEditar,
-                    capitalizacao: TextCapitalization.words,
-                  ),
-                  CampoEscolha<String>(
-                    rotulo: 'Estado',
-                    icone: Icons.map_outlined,
-                    habilitado: _podeEditar,
-                    opcoes: opcoesEstados,
-                    valor: _estado,
-                    aoEscolher: (uf) => setState(() {
-                      if (uf != _estado) _cidade = null;
-                      _estado = uf;
-                    }),
-                    aoLimpar: () => setState(() {
-                      _estado = null;
-                      _cidade = null;
-                    }),
-                  ),
-                  CampoEscolha<String>(
-                    rotulo: _estado == null
-                        ? 'Cidade (escolha o estado primeiro)'
-                        : 'Cidade',
-                    icone: Icons.location_city_outlined,
-                    habilitado: _podeEditar && _estado != null,
-                    opcoes: opcoesCidades,
-                    valor: _cidade,
-                    aoEscolher: (c) => setState(() => _cidade = c),
-                    aoLimpar: () => setState(() => _cidade = null),
-                  ),
-                  CampoTexto(
-                    controlador: _observacoes,
-                    rotulo: 'Observações',
-                    icone: Icons.notes_outlined,
-                    linhas: 3,
-                    habilitado: _podeEditar,
-                  ),
-                  if (_podeEditar)
-                    FilledButton(
-                        onPressed: _salvar, child: const Text('Salvar'))
-                  else
-                    const Text(
-                        'Somente administrador e atendente podem editar clientes.'),
-                ],
-              ),
-            ),
+          : _novo
+              ? cadastro
+              : TabBarView(children: [
+                  cadastro,
+                  ClienteHistorico(
+                      perfil: widget.perfil, clienteId: widget.clienteId!),
+                ]),
+    );
+    return _novo ? pagina : DefaultTabController(length: 2, child: pagina);
+  }
+
+  Widget _cadastro(
+      List<Opcao<String>> opcoesEstados, List<Opcao<String>> opcoesCidades) {
+    return Form(
+      autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+      key: _chave,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          CampoTexto(
+            controlador: _nome,
+            rotulo: 'Nome',
+            icone: Icons.person_outline,
+            obrigatorio: true,
+            habilitado: _podeEditar,
+            capitalizacao: TextCapitalization.words,
+          ),
+          CampoTexto(
+            controlador: _telefone,
+            rotulo: 'Telefone',
+            icone: Icons.phone_outlined,
+            dica: '(00) 00000-0000',
+            habilitado: _podeEditar,
+            teclado: TextInputType.phone,
+            formatadores: [telefoneFormatter],
+            validador: validarTelefone,
+          ),
+          CampoTexto(
+            controlador: _whatsapp,
+            rotulo: 'WhatsApp',
+            icone: Icons.chat_outlined,
+            dica: '(00) 00000-0000',
+            habilitado: _podeEditar,
+            teclado: TextInputType.phone,
+            formatadores: [telefoneFormatter],
+            validador: validarTelefone,
+          ),
+          CampoTexto(
+            controlador: _documento,
+            rotulo: 'CPF ou CNPJ',
+            icone: Icons.badge_outlined,
+            dica: '000.000.000-00',
+            habilitado: _podeEditar,
+            teclado: TextInputType.number,
+            formatadores: [cpfCnpjFormatter],
+            validador: validarCpfCnpj,
+          ),
+          CampoTexto(
+            controlador: _email,
+            rotulo: 'E-mail',
+            icone: Icons.mail_outline,
+            dica: 'nome@exemplo.com',
+            habilitado: _podeEditar,
+            teclado: TextInputType.emailAddress,
+            formatadores: [emailFormatter],
+            validador: validarEmailCampo,
+          ),
+          CampoTexto(
+            controlador: _endereco,
+            rotulo: 'Endereço',
+            icone: Icons.home_outlined,
+            habilitado: _podeEditar,
+            capitalizacao: TextCapitalization.words,
+          ),
+          CampoEscolha<String>(
+            rotulo: 'Estado',
+            icone: Icons.map_outlined,
+            habilitado: _podeEditar,
+            opcoes: opcoesEstados,
+            valor: _estado,
+            aoEscolher: (uf) => setState(() {
+              if (uf != _estado) _cidade = null;
+              _estado = uf;
+            }),
+            aoLimpar: () => setState(() {
+              _estado = null;
+              _cidade = null;
+            }),
+          ),
+          CampoEscolha<String>(
+            rotulo: _estado == null
+                ? 'Cidade (escolha o estado primeiro)'
+                : 'Cidade',
+            icone: Icons.location_city_outlined,
+            habilitado: _podeEditar && _estado != null,
+            opcoes: opcoesCidades,
+            valor: _cidade,
+            aoEscolher: (c) => setState(() => _cidade = c),
+            aoLimpar: () => setState(() => _cidade = null),
+          ),
+          CampoTexto(
+            controlador: _observacoes,
+            rotulo: 'Observações',
+            icone: Icons.notes_outlined,
+            linhas: 3,
+            habilitado: _podeEditar,
+          ),
+          if (_podeEditar)
+            FilledButton(onPressed: _salvar, child: const Text('Salvar'))
+          else
+            const Text(
+                'Somente administrador e atendente podem editar clientes.'),
+        ],
+      ),
     );
   }
 }

@@ -92,6 +92,14 @@ class _FornecedorSheetState extends ConsumerState<_FornecedorSheet> {
   late final _observacoes =
       TextEditingController(text: widget.fornecedor?.str('observacoes') ?? '');
 
+  late final Json _aoAbrir;
+
+  @override
+  void initState() {
+    super.initState();
+    _aoAbrir = _dados();
+  }
+
   @override
   void dispose() {
     _nome.dispose();
@@ -101,21 +109,24 @@ class _FornecedorSheetState extends ConsumerState<_FornecedorSheet> {
     super.dispose();
   }
 
+  /// O que será gravado, conforme está na tela.
+  Json _dados() => {
+        'nome': _nome.text.trim(),
+        'telefone': vazioParaNulo(_telefone.text),
+        'documento': vazioParaNulo(_documento.text),
+        'observacoes': vazioParaNulo(_observacoes.text),
+      };
+
   Future<void> _salvar() async {
     if (!_chave.currentState!.validate()) return;
     final armazem = ref.read(armazemProvider);
-    final dados = <String, dynamic>{
-      'nome': _nome.text.trim(),
-      'telefone': vazioParaNulo(_telefone.text),
-      'documento': vazioParaNulo(_documento.text),
-      'observacoes': vazioParaNulo(_observacoes.text),
-    };
+    final dados = _dados();
     if (widget.fornecedor == null) {
       await armazem.inserir(
           'fornecedores', {'oficina_id': widget.perfil.oficinaId, ...dados});
     } else {
-      await armazem.atualizar(
-          'fornecedores', widget.fornecedor!.str('id'), dados);
+      await armazem.atualizar('fornecedores', widget.fornecedor!.str('id'),
+          camposAlterados(_aoAbrir, dados));
     }
     if (mounted) Navigator.of(context).pop();
   }

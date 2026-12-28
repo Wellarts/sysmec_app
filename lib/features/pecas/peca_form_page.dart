@@ -34,6 +34,7 @@ class _PecaFormPageState extends ConsumerState<PecaFormPage> {
   String? _fornecedorId;
   bool _ativo = true;
   bool _carregando = true;
+  Json _aoAbrir = const {};
 
   bool get _novo => widget.pecaId == null;
   bool get _podeEditar => widget.perfil.funcao != Funcao.mecanico;
@@ -60,6 +61,7 @@ class _PecaFormPageState extends ConsumerState<PecaFormPage> {
         _local.text = p.str('localizacao');
         _fornecedorId = p.strN('fornecedor_id');
         _ativo = p.flag('ativo');
+        _aoAbrir = _dados();
       }
     }
     if (mounted) setState(() => _carregando = false);
@@ -73,26 +75,30 @@ class _PecaFormPageState extends ConsumerState<PecaFormPage> {
     super.dispose();
   }
 
+  /// O que será gravado, conforme está na tela.
+  /// Nunca enviar estoque_atual nem estoque_reservado: o servidor controla os saldos.
+  Json _dados() => {
+        'nome': _nome.text.trim(),
+        'sku': vazioParaNulo(_sku.text),
+        'codigo_barras': vazioParaNulo(_barras.text),
+        'unidade': vazioParaNulo(_unidade.text) ?? 'un',
+        'preco_venda_centavos': lerMoeda(_preco.text) ?? 0,
+        'estoque_minimo': lerNumeroComSinal(_minimo.text) ?? 0,
+        'localizacao': vazioParaNulo(_local.text),
+        'fornecedor_id': _fornecedorId,
+        'ativo': _ativo,
+      };
+
   Future<void> _salvar() async {
     if (!_chave.currentState!.validate()) return;
     final armazem = ref.read(armazemProvider);
-    // Nunca enviar estoque_atual nem estoque_reservado: o servidor controla os saldos.
-    final dados = <String, dynamic>{
-      'nome': _nome.text.trim(),
-      'sku': vazioParaNulo(_sku.text),
-      'codigo_barras': vazioParaNulo(_barras.text),
-      'unidade': vazioParaNulo(_unidade.text) ?? 'un',
-      'preco_venda_centavos': lerMoeda(_preco.text) ?? 0,
-      'estoque_minimo': lerNumeroComSinal(_minimo.text) ?? 0,
-      'localizacao': vazioParaNulo(_local.text),
-      'fornecedor_id': _fornecedorId,
-      'ativo': _ativo,
-    };
+    final dados = _dados();
     if (_novo) {
       await armazem
           .inserir('pecas', {'oficina_id': widget.perfil.oficinaId, ...dados});
     } else {
-      await armazem.atualizar('pecas', widget.pecaId!, dados);
+      await armazem.atualizar(
+          'pecas', widget.pecaId!, camposAlterados(_aoAbrir, dados));
     }
     if (mounted) Navigator.of(context).pop();
   }
@@ -113,10 +119,11 @@ class _PecaFormPageState extends ConsumerState<PecaFormPage> {
             children: [
               Text(
                   'Saldo atual: ${formatarQuantidade(peca.decimal('estoque_atual'))}'),
+              const Text('Para retirar, use o sinal de menos. Ex.: -2'),
               const SizedBox(height: 12),
               CampoQuantidade(
                 controlador: quantidade,
-                rotulo: 'Quantidade (use - para retirar)',
+                rotulo: 'Quantidade',
                 comSinal: true,
               ),
               CampoTexto(

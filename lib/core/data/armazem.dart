@@ -56,6 +56,7 @@ class Armazem {
 
   /// Altera só os campos informados.
   Future<void> atualizar(String tabela, String id, Json alteracoes) async {
+    if (alteracoes.isEmpty) return;
     await emLote(() async {
       final atual =
           await _db.obterRegistro(tabela, id) ?? <String, dynamic>{'id': id};

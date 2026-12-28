@@ -70,7 +70,8 @@ class DocumentoComercial {
   String get nomeArquivo {
     final base = '$titulo $identificador'
         .replaceAll('ç', 'c')
-        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
+        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')
+        .replaceAll(RegExp(r'_$'), '');
     return '$base.pdf';
   }
 

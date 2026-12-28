@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -212,6 +213,15 @@ void main() {
     expect(vendasRecebidas, isEmpty);
     expect((await db.select(db.syncOutbox).get()).single.status, 'pendente');
     expect(await armazem.obter('vendas', 'v1'), isNotNull);
+
+    await armazem.inserir('pecas', {'id': 'p9', 'nome': 'Recusada'});
+    await (db.update(db.syncOutbox)..where((o) => o.registroId.equals('p9')))
+        .write(const SyncOutboxCompanion(status: Value('erro')));
+    await db.limparMenosPendentes();
+    expect(await db.select(db.registros).get(), isEmpty);
+    expect(await db.select(db.clientes).get(), isEmpty);
+    expect(await db.select(db.syncEstado).get(), isEmpty);
+    expect((await db.select(db.syncOutbox).get()).single.registroId, 'v1');
 
     expect(await entregarPendentes(db, cliente), 1);
     final e = entregues.single as Map;

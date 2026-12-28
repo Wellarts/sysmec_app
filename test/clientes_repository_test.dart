@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,6 +49,44 @@ void main() {
           ..orderBy([(o) => OrderingTerm.asc(o.id)]))
         .get();
     expect(fila.map((i) => i.operacao).toList(), ['insert', 'update']);
+  });
+
+  test('editar envia só o que mudou desde que a ficha foi aberta', () async {
+    final id =
+        await repo.salvar(oficinaId: 'of1', nome: 'João', endereco: 'Rua A, 1');
+    final aberta = await db.select(db.clientes).getSingle();
+    // Com a ficha aberta, chega o WhatsApp preenchido em outro aparelho.
+    await (db.update(db.clientes)..where((c) => c.id.equals(id)))
+        .write(const ClientesCompanion(whatsapp: Value('(87) 90000-0099')));
+
+    await repo.salvar(
+        id: id,
+        antes: aberta,
+        oficinaId: 'of1',
+        nome: 'João',
+        endereco: 'Rua B, 2');
+
+    final local = await db.select(db.clientes).getSingle();
+    expect(local.endereco, 'Rua B, 2');
+    expect(local.whatsapp, '(87) 90000-0099');
+    final fila = await (db.select(db.syncOutbox)
+          ..orderBy([(o) => OrderingTerm.asc(o.id)]))
+        .get();
+    expect(jsonDecode(fila.last.payload), {'endereco': 'Rua B, 2'});
+  });
+
+  test('apagar um campo é enviado, e salvar sem mudar nada não envia',
+      () async {
+    final id =
+        await repo.salvar(oficinaId: 'of1', nome: 'João', endereco: 'Rua A, 1');
+    await repo.salvar(id: id, oficinaId: 'of1', nome: 'João', endereco: '');
+    await repo.salvar(id: id, oficinaId: 'of1', nome: 'João');
+
+    final fila = await (db.select(db.syncOutbox)
+          ..orderBy([(o) => OrderingTerm.asc(o.id)]))
+        .get();
+    expect(fila, hasLength(2));
+    expect(jsonDecode(fila.last.payload), {'endereco': null});
   });
 
   test('busca ignora acentos e maiúsculas, e procura no telefone', () async {

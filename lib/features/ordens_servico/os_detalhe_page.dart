@@ -15,13 +15,14 @@ import '../../core/util/calculos.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
+import '../../core/ui/seletor.dart';
 import 'os_page.dart';
 
 String _rotuloAcao(String atual, String novo) => switch (novo) {
       'aprovada' => 'Aprovar orçamento',
-      'em_andamento' =>
-        atual == 'aprovada' || atual == 'orcamento'
-            ? 'Iniciar serviço' : 'Retomar serviço',
+      'em_andamento' => atual == 'aprovada' || atual == 'orcamento'
+          ? 'Iniciar serviço'
+          : 'Retomar serviço',
       'aguardando_peca' => 'Aguardando peça',
       'concluida' => 'Concluir OS',
       'entregue' => 'Entregar veículo',
@@ -78,14 +79,19 @@ class OsDetalhePage extends ConsumerWidget {
               'O administrador pode reabrir a OS depois.',
           'Cancelar OS'
         ),
-      _ => ('Alterar a situação?', 'A OS muda para "${rotulosStatusOs[novo] ?? novo}".', 'Confirmar'),
+      _ => (
+          'Alterar a situação?',
+          'A OS muda para "${rotulosStatusOs[novo] ?? novo}".',
+          'Confirmar'
+        ),
     };
     final ok = await confirmar(context,
         titulo: titulo, mensagem: mensagem, confirmacao: botao);
     if (!ok) return;
     await ref
         .read(armazemProvider)
-        .atualizar('ordens_servico', osId, {'status': novo});
+        .atualizar(
+            'ordens_servico', osId, mudancaDeSituacaoOs(novo, DateTime.now()));
     if (context.mounted) avisar(context, 'OS atualizada.');
   }
 
@@ -263,15 +269,15 @@ class OsDetalhePage extends ConsumerWidget {
                     for (final p in proximos)
                       p == 'cancelada'
                           ? OutlinedButton(
-                              onPressed: () =>
-                                  _mudarStatus(context, ref, status, p,
-                                      validade: validade),
+                              onPressed: () => _mudarStatus(
+                                  context, ref, status, p,
+                                  validade: validade),
                               child: Text(_rotuloAcao(status, p)),
                             )
                           : FilledButton.tonal(
-                              onPressed: () =>
-                                  _mudarStatus(context, ref, status, p,
-                                      validade: validade),
+                              onPressed: () => _mudarStatus(
+                                  context, ref, status, p,
+                                  validade: validade),
                               child: Text(_rotuloAcao(status, p)),
                             ),
                   ],
@@ -389,8 +395,8 @@ class OsDetalhePage extends ConsumerWidget {
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton.icon(
-                          onPressed: () => _desconto(
-                              context, ref, os, itens, parametros),
+                          onPressed: () =>
+                              _desconto(context, ref, os, itens, parametros),
                           icon: const Icon(Icons.discount_outlined),
                           label: const Text('Desconto'),
                         ),
@@ -503,6 +509,17 @@ class _LaudoEditorState extends ConsumerState<_LaudoEditor> {
   late final TextEditingController _controlador =
       TextEditingController(text: widget.inicial);
 
+  /// O laudo pode chegar de outro aparelho com a OS aberta. Sem isto, salvar
+  /// aqui apagaria o texto novo. O que está sendo digitado não é trocado.
+  @override
+  void didUpdateWidget(_LaudoEditor anterior) {
+    super.didUpdateWidget(anterior);
+    if (widget.inicial != anterior.inicial &&
+        _controlador.text == anterior.inicial) {
+      _controlador.text = widget.inicial;
+    }
+  }
+
   @override
   void dispose() {
     _controlador.dispose();
@@ -562,6 +579,7 @@ class _ItemOsSheetState extends ConsumerState<ItemOsSheet> {
   String _tipo = 'servico';
   String? _pecaId;
   String? _mecanicoId;
+  Json _aoAbrir = const {};
 
   bool get _novo => widget.item == null;
   bool get _mostraDesconto => widget.perfil.funcao != Funcao.mecanico;
@@ -580,6 +598,7 @@ class _ItemOsSheetState extends ConsumerState<ItemOsSheet> {
           .replaceFirst('R\$ ', '');
       final d = i.inteiro('desconto_centavos');
       _desconto.text = d == 0 ? '' : formatarMoeda(d).replaceFirst('R\$ ', '');
+      _aoAbrir = _dados();
     } else {
       _mecanicoId = widget.mecanicoPadraoId;
     }
@@ -593,19 +612,22 @@ class _ItemOsSheetState extends ConsumerState<ItemOsSheet> {
     super.dispose();
   }
 
+  /// O que será gravado, conforme está na tela.
+  Json _dados() => {
+        'tipo': _tipo,
+        'descricao': _descricao.text.trim(),
+        'peca_id': _tipo == 'peca' ? _pecaId : null,
+        'mecanico_id': _mecanicoId,
+        'quantidade': lerQuantidade(_quantidade.text) ?? 1,
+        'valor_unitario_centavos': lerMoeda(_valor.text) ?? 0,
+        'desconto_centavos':
+            _mostraDesconto ? (lerMoeda(_desconto.text) ?? 0) : 0,
+      };
+
   Future<void> _salvar() async {
     if (!_chave.currentState!.validate()) return;
     final armazem = ref.read(armazemProvider);
-    final dados = <String, dynamic>{
-      'tipo': _tipo,
-      'descricao': _descricao.text.trim(),
-      'peca_id': _tipo == 'peca' ? _pecaId : null,
-      'mecanico_id': _mecanicoId,
-      'quantidade': lerQuantidade(_quantidade.text) ?? 1,
-      'valor_unitario_centavos': lerMoeda(_valor.text) ?? 0,
-      'desconto_centavos':
-          _mostraDesconto ? (lerMoeda(_desconto.text) ?? 0) : 0,
-    };
+    final dados = _dados();
     if (_novo) {
       await armazem.inserir('os_itens', {
         'oficina_id': widget.perfil.oficinaId,
@@ -613,7 +635,8 @@ class _ItemOsSheetState extends ConsumerState<ItemOsSheet> {
         ...dados,
       });
     } else {
-      await armazem.atualizar('os_itens', widget.item!.str('id'), dados);
+      await armazem.atualizar(
+          'os_itens', widget.item!.str('id'), camposAlterados(_aoAbrir, dados));
     }
     if (mounted) Navigator.of(context).pop();
   }
@@ -650,11 +673,11 @@ class _ItemOsSheetState extends ConsumerState<ItemOsSheet> {
                     segments: const [
                       ButtonSegment(
                           value: 'servico',
-                          label: Text('Serviço'),
+                          label: RotuloSeletor('Serviço'),
                           icon: Icon(Icons.build_outlined)),
                       ButtonSegment(
                           value: 'peca',
-                          label: Text('Peça'),
+                          label: RotuloSeletor('Peça'),
                           icon: Icon(Icons.inventory_2_outlined)),
                     ],
                     selected: {_tipo},
@@ -768,8 +791,7 @@ class _RecebimentoOsSheetState extends ConsumerState<RecebimentoOsSheet> {
     final recebido = _jaRecebido && forma != 'fiado';
     final confirmou = await confirmar(context,
         titulo: 'Registrar o recebimento?',
-        mensagem:
-            '${formatarMoeda(valor)} em ${rotulosForma[forma]}'
+        mensagem: '${formatarMoeda(valor)} em ${rotulosForma[forma]}'
             '${recebido ? ', entra hoje em ${conta?.str('nome') ?? 'Caixa'}' : ', fica pendente'}. '
             'O administrador pode estornar depois.',
         confirmacao: 'Registrar');
@@ -783,6 +805,7 @@ class _RecebimentoOsSheetState extends ConsumerState<RecebimentoOsSheet> {
       'parcelas': int.tryParse(_parcelas.text.trim()) ?? 1,
       if (recebido && conta != null) 'conta_id': conta.str('id'),
       'status': recebido ? 'recebido' : 'pendente',
+      if (recebido) 'data_recebimento': dataSql(DateTime.now()),
     });
     if (mounted) Navigator.of(context).pop();
   }
@@ -811,9 +834,7 @@ class _RecebimentoOsSheetState extends ConsumerState<RecebimentoOsSheet> {
                 rotulo: 'Forma de pagamento',
                 icone: Icons.payments_outlined,
                 obrigatorio: true,
-                opcoes: [
-                  for (final f in formas) Opcao(f, rotulosForma[f]!)
-                ],
+                opcoes: [for (final f in formas) Opcao(f, rotulosForma[f]!)],
                 valor: forma,
                 aoEscolher: (v) => setState(() {
                   _escolhida = v;
@@ -847,11 +868,8 @@ class _RecebimentoOsSheetState extends ConsumerState<RecebimentoOsSheet> {
                   aoEscolher: (v) => setState(() => _contaId = v),
                 ),
               FilledButton(
-                  onPressed: () => _salvar(
-                      forma,
-                      contas
-                          .where((c) => c.str('id') == contaId)
-                          .firstOrNull),
+                  onPressed: () => _salvar(forma,
+                      contas.where((c) => c.str('id') == contaId).firstOrNull),
                   child: const Text('Salvar recebimento')),
             ],
           ),

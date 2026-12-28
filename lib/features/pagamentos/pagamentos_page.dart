@@ -16,6 +16,7 @@ import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
 import '../financeiro/categorias_despesa_page.dart';
+import '../../core/ui/seletor.dart';
 
 /// Contas a pagar e pagas (somente admin): despesas, compras e comissões.
 class PagamentosPage extends ConsumerStatefulWidget {
@@ -126,27 +127,23 @@ class _PagamentosPageState extends ConsumerState<PagamentosPage> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'pendente', label: Text('A pagar')),
-                    ButtonSegment(value: 'pago', label: Text('Pagos')),
-                    ButtonSegment(
-                        value: 'cancelado', label: Text('Cancelados')),
-                  ],
-                  selected: {_status},
-                  onSelectionChanged: (s) => setState(() => _status = s.first),
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.tonalIcon(
-                onPressed: _nova,
-                icon: const Icon(Icons.add),
-                label: const Text('Nova despesa'),
-              ),
-            ],
+          child: SeletorComAcao(
+            seletor: SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(
+                    value: 'pendente', label: RotuloSeletor('A pagar')),
+                ButtonSegment(value: 'pago', label: RotuloSeletor('Pagos')),
+                ButtonSegment(
+                    value: 'cancelado', label: RotuloSeletor('Cancelados')),
+              ],
+              selected: {_status},
+              onSelectionChanged: (s) => setState(() => _status = s.first),
+            ),
+            acao: FilledButton.tonalIcon(
+              onPressed: _nova,
+              icon: const Icon(Icons.add),
+              label: const Text('Nova despesa'),
+            ),
           ),
         ),
         Padding(
@@ -419,9 +416,11 @@ class _DespesaSheetState extends ConsumerState<_DespesaSheet> {
               const SizedBox(height: 12),
               SegmentedButton<String>(
                 segments: const [
-                  ButtonSegment(value: 'unica', label: Text('Única')),
-                  ButtonSegment(value: 'parcelada', label: Text('Parcelada')),
-                  ButtonSegment(value: 'fixa', label: Text('Fixa mensal')),
+                  ButtonSegment(value: 'unica', label: RotuloSeletor('Única')),
+                  ButtonSegment(
+                      value: 'parcelada', label: RotuloSeletor('Parcelada')),
+                  ButtonSegment(
+                      value: 'fixa', label: RotuloSeletor('Fixa mensal')),
                 ],
                 selected: {_tipo},
                 onSelectionChanged: (s) => setState(() {

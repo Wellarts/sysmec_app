@@ -172,8 +172,16 @@ class AppDatabase extends _$AppDatabase {
         await salvarPerfilCache(jsonEncode(perfil));
       });
 
-  Future<void> removerPerfilCache() =>
-      (delete(syncEstado)..where((e) => e.chave.equals('perfil'))).go();
+  /// Quem perdeu o acesso não fica com dados da oficina no aparelho. Só sobra o
+  /// que ainda não foi enviado, para ser entregue ao administrador.
+  Future<void> limparMenosPendentes() => transaction(() async {
+        await delete(registros).go();
+        await delete(clientes).go();
+        await delete(syncEstado).go();
+        await (delete(syncOutbox)
+              ..where((o) => o.status.equals('pendente').not()))
+            .go();
+      });
 
   /// Apaga tudo ao sair da conta: o aparelho não pode guardar dados de outra oficina.
   Future<void> limparTudo() async {

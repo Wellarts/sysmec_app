@@ -12,6 +12,7 @@ import '../../core/ui/selecionar.dart';
 import '../../core/util/calculos.dart';
 import '../../core/util/formatos.dart';
 import '../auth/perfil.dart';
+import '../../core/ui/seletor.dart';
 
 /// Lança um recebimento sem OS nem venda, único ou parcelado.
 class RecebimentoAvulsoSheet extends ConsumerStatefulWidget {
@@ -145,8 +146,8 @@ class _RecebimentoAvulsoSheetState
               const SizedBox(height: 12),
               SegmentedButton<bool>(
                 segments: const [
-                  ButtonSegment(value: false, label: Text('Único')),
-                  ButtonSegment(value: true, label: Text('Parcelado')),
+                  ButtonSegment(value: false, label: RotuloSeletor('Único')),
+                  ButtonSegment(value: true, label: RotuloSeletor('Parcelado')),
                 ],
                 selected: {_parcelado},
                 onSelectionChanged: (s) => setState(() {

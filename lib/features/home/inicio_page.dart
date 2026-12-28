@@ -331,14 +331,17 @@ class _ModuloTile extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             // Uma palavra só encolhe para caber, em vez de quebrar no meio.
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                modulo.titulo.contains(' ')
-                    ? modulo.titulo.replaceFirst(RegExp(r' (?=\S+$)'), '\n')
-                    : modulo.titulo,
-                textAlign: TextAlign.center,
-                style: texto.labelMedium,
+            // O mesmo vale para quem usa a letra do aparelho bem grande.
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  modulo.titulo.contains(' ')
+                      ? modulo.titulo.replaceFirst(RegExp(r' (?=\S+$)'), '\n')
+                      : modulo.titulo,
+                  textAlign: TextAlign.center,
+                  style: texto.labelMedium,
+                ),
               ),
             ),
             if (!modulo.pronto)

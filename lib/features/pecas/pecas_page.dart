@@ -76,33 +76,35 @@ class _PecasPageState extends ConsumerState<PecasPage> {
               ),
               if (_gerencia)
                 SizedBox(
-                  height: 48,
-                  child: ListView(
+                  width: double.infinity,
+                  child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                              builder: (_) =>
-                                  FornecedoresPage(perfil: widget.perfil)),
-                        ),
-                        icon: const Icon(Icons.local_shipping_outlined),
-                        label: const Text('Fornecedores'),
-                      ),
-                      if (widget.perfil.funcao == Funcao.admin) ...[
-                        const SizedBox(width: 8),
-                        FilledButton.tonalIcon(
+                    child: Row(
+                      children: [
+                        OutlinedButton.icon(
                           onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute(
                                 builder: (_) =>
-                                    CompraPage(perfil: widget.perfil)),
+                                    FornecedoresPage(perfil: widget.perfil)),
                           ),
-                          icon: const Icon(Icons.add_shopping_cart),
-                          label: const Text('Registrar compra'),
+                          icon: const Icon(Icons.local_shipping_outlined),
+                          label: const Text('Fornecedores'),
                         ),
+                        if (widget.perfil.funcao == Funcao.admin) ...[
+                          const SizedBox(width: 8),
+                          FilledButton.tonalIcon(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      CompraPage(perfil: widget.perfil)),
+                            ),
+                            icon: const Icon(Icons.add_shopping_cart),
+                            label: const Text('Registrar compra'),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               Expanded(

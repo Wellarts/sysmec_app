@@ -42,6 +42,7 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
   String _tipo = 'carro';
   String _unidade = 'km';
   bool _carregando = true;
+  Json _aoAbrir = const {};
 
   bool get _novo => widget.veiculoId == null;
   bool get _podeEditar => _novo || widget.perfil.funcao != Funcao.mecanico;
@@ -89,6 +90,7 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
             ? ''
             : formatarQuantidade(v.decimal('medidor_atual'));
         _observacoes.text = v.str('observacoes');
+        _aoAbrir = _dados();
       }
     }
     if (mounted) setState(() => _carregando = false);
@@ -110,34 +112,56 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
     super.dispose();
   }
 
-  Future<void> _salvar() async {
-    if (!_chave.currentState!.validate()) return;
-    final armazem = ref.read(armazemProvider);
-    final dados = <String, dynamic>{
-      'cliente_id': _clienteId,
-      'tipo': _tipo,
-      'marca': _marcaSel == null
-          ? null
-          : (_marcaSel == marcaOutros
+  /// O que será gravado, conforme está na tela.
+  Json _dados() => {
+        'cliente_id': _clienteId,
+        'tipo': _tipo,
+        'marca': _marcaSel == null
+            ? null
+            : (_marcaSel == marcaOutros
               ? vazioParaNulo(_marcaOutra.text)
               : _marcaSel),
-      'modelo': vazioParaNulo(_modelo.text),
-      'ano': int.tryParse(_ano.text.trim()),
-      'identificador': vazioParaNulo(_identificador.text),
-      'cor': _corSel == null
-          ? null
-          : (_corSel == corOutra ? vazioParaNulo(_corOutra.text) : _corSel),
-      'medidor_atual': lerNumeroComSinal(_medidor.text),
-      'unidade_medidor': _unidade,
-      'observacoes': vazioParaNulo(_observacoes.text),
-    };
+        'modelo': vazioParaNulo(_modelo.text),
+        'ano': int.tryParse(_ano.text.trim()),
+        'identificador': vazioParaNulo(_identificador.text),
+        'cor': _corSel == null
+            ? null
+            : (_corSel == corOutra ? vazioParaNulo(_corOutra.text) : _corSel),
+        'medidor_atual': lerNumeroComSinal(_medidor.text),
+        'unidade_medidor': _unidade,
+        'observacoes': vazioParaNulo(_observacoes.text),
+      };
+
+  Future<void> _salvar() async {
+    if (!_chave.currentState!.validate()) return;
+    final repetido = veiculoComIdentificador(
+        ref.read(tabelaProvider('veiculos')).valueOrNull ?? const [],
+        _identificador.text,
+        exceto: widget.veiculoId);
+    if (repetido != null) {
+      final dono =
+          ref.read(clientesMapaProvider).valueOrNull?[repetido.str('cliente_id')];
+      final nome = [repetido.str('marca'), repetido.str('modelo')]
+          .where((t) => t.isNotEmpty)
+          .join(' ');
+      final continuar = await confirmar(context,
+          titulo: 'Veículo já cadastrado?',
+          mensagem: '${_identificador.text.trim()} já está em '
+              '${nome.isEmpty ? 'outro veículo' : nome}'
+              '${dono == null ? '' : ', de ${dono.nome}'}. '
+              'Se for o mesmo veículo, cancele e edite o cadastro dele.',
+          confirmacao: 'Salvar mesmo assim');
+      if (!continuar || !mounted) return;
+    }
+    final armazem = ref.read(armazemProvider);
+    final dados = _dados();
     String id;
     if (_novo) {
       id = await armazem.inserir(
           'veiculos', {'oficina_id': widget.perfil.oficinaId, ...dados});
     } else {
       id = widget.veiculoId!;
-      await armazem.atualizar('veiculos', id, dados);
+      await armazem.atualizar('veiculos', id, camposAlterados(_aoAbrir, dados));
     }
     if (mounted) Navigator.of(context).pop(id);
   }
@@ -266,7 +290,11 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
                   ),
                   CampoTexto(
                     controlador: _identificador,
-                    rotulo: _tipo == 'bicicleta' ? 'Número do quadro' : 'Placa',
+                    rotulo: switch (_tipo) {
+                      'bicicleta' => 'Número do quadro',
+                      'eletrico' => 'Placa ou número de série',
+                      _ => 'Placa',
+                    },
                     habilitado: _podeEditar,
                   ),
                   CampoEscolha<String>(

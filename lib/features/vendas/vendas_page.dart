@@ -83,25 +83,28 @@ class _VendasPageState extends ConsumerState<VendasPage> {
           child: Column(
             children: [
               SizedBox(
-                height: 56,
-                child: ListView(
+                width: double.infinity,
+                child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  children: [
-                    for (final e in [
-                      ('todas', 'Todas'),
-                      ...rotulosStatusVenda.entries.map((e) => (e.key, e.value))
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(e.$2),
-                          selected: _filtro == e.$1,
-                          onSelected: (_) => setState(() => _filtro = e.$1),
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: Row(
+                    children: [
+                      for (final e in [
+                        ('todas', 'Todas'),
+                        ...rotulosStatusVenda.entries
+                            .map((e) => (e.key, e.value))
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(e.$2),
+                            selected: _filtro == e.$1,
+                            onSelected: (_) => setState(() => _filtro = e.$1),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               Expanded(

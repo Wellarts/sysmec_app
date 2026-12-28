@@ -196,6 +196,8 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
     final oficinaId = widget.perfil.oficinaId;
     try {
       final vendaId = armazem.novoId();
+      // Sem internet, a venda só chega ao servidor depois: a data vai junto.
+      final agora = DateTime.now().toUtc().toIso8601String();
       final itens = [
         for (final i in _itens)
           {
@@ -227,7 +229,12 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
       await armazem.executar(
         'registrar_venda',
         {
-          'p_venda': {...venda, 'itens': itens, 'recebimentos': recebimentos}
+          'p_venda': {
+            ...venda,
+            'vendida_em': agora,
+            'itens': itens,
+            'recebimentos': recebimentos,
+          }
         },
         registros: [
           (
@@ -236,7 +243,7 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
               ...venda,
               'oficina_id': oficinaId,
               'status': 'concluida',
-              'created_at': DateTime.now().toUtc().toIso8601String(),
+              'created_at': agora,
             }
           ),
           for (final i in itens) ('venda_itens', {...i, ...vinculo}),

@@ -47,8 +47,12 @@ class ClientesRepository {
   }
 
   /// Cria (id null) ou atualiza um cliente. Devolve o id.
+  ///
+  /// Ao atualizar, grava e envia só o que mudou desde [antes] (o cliente como
+  /// estava ao abrir a ficha): senão um aparelho apagaria o que outro preencheu.
   Future<String> salvar({
     String? id,
+    Cliente? antes,
     required String oficinaId,
     required String nome,
     String? telefone,
@@ -74,27 +78,56 @@ class ClientesRepository {
       'observacoes': _vazioParaNulo(observacoes),
     };
 
+    if (!novo) {
+      final base = antes ??
+          await (_db.select(_db.clientes)..where((c) => c.id.equals(idFinal)))
+              .getSingleOrNull();
+      if (base != null) {
+        final original = <String, dynamic>{
+          'nome': base.nome,
+          'telefone': base.telefone,
+          'whatsapp': base.whatsapp,
+          'documento': base.documento,
+          'email': base.email,
+          'endereco': base.endereco,
+          'cidade': base.cidade,
+          'estado': base.estado,
+          'observacoes': base.observacoes,
+        };
+        campos.removeWhere((campo, valor) => original[campo] == valor);
+      }
+      if (campos.isEmpty) return idFinal;
+    }
+
+    Value<String?> valor(String campo) => campos.containsKey(campo)
+        ? Value(campos[campo] as String?)
+        : const Value.absent();
+
     await _db.transaction(() async {
-      await _db.into(_db.clientes).insertOnConflictUpdate(
-            ClientesCompanion(
-              id: Value(idFinal),
-              oficinaId: Value(oficinaId),
-              nome: Value(campos['nome'] as String),
-              telefone: Value(campos['telefone'] as String?),
-              whatsapp: Value(campos['whatsapp'] as String?),
-              documento: Value(campos['documento'] as String?),
-              email: Value(campos['email'] as String?),
-              endereco: Value(campos['endereco'] as String?),
-              cidade: Value(campos['cidade'] as String?),
-              estado: Value(campos['estado'] as String?),
-              observacoes: Value(campos['observacoes'] as String?),
-            ),
-          );
-      await _enfileirar(idFinal, novo ? 'insert' : 'update', {
-        'id': idFinal,
-        'oficina_id': oficinaId,
-        ...campos,
-      });
+      final linha = ClientesCompanion(
+        id: Value(idFinal),
+        oficinaId: Value(oficinaId),
+        nome: campos.containsKey('nome')
+            ? Value(campos['nome'] as String)
+            : const Value.absent(),
+        telefone: valor('telefone'),
+        whatsapp: valor('whatsapp'),
+        documento: valor('documento'),
+        email: valor('email'),
+        endereco: valor('endereco'),
+        cidade: valor('cidade'),
+        estado: valor('estado'),
+        observacoes: valor('observacoes'),
+      );
+      if (novo) {
+        await _db.into(_db.clientes).insert(linha);
+        await _enfileirar(idFinal, 'insert',
+            {'id': idFinal, 'oficina_id': oficinaId, ...campos});
+      } else {
+        await (_db.update(_db.clientes)..where((c) => c.id.equals(idFinal)))
+            .write(linha);
+        await _enfileirar(idFinal, 'update', campos);
+      }
     });
     aoMudar();
     return idFinal;

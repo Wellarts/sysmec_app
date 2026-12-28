@@ -136,3 +136,12 @@ List<int> dividirParcelas(int valorCentavos, int quantidade) => [
       for (var i = 0; i < quantidade; i++)
         valorCentavos ~/ quantidade + (i < valorCentavos % quantidade ? 1 : 0),
     ];
+
+/// Campos da mudança de situação da OS. A data vai junto porque, sem internet,
+/// a mudança só chega ao servidor depois.
+Map<String, dynamic> mudancaDeSituacaoOs(String novo, DateTime quando) => {
+      'status': novo,
+      if (const {'aprovada', 'concluida', 'entregue', 'cancelada'}
+          .contains(novo))
+        '${novo}_em': quando.toUtc().toIso8601String(),
+    };

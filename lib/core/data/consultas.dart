@@ -204,7 +204,11 @@ DocumentoComercial documentoDaOs({
   final numero = os.strN('numero');
   final ativos = itens.where((i) => i['deleted_at'] == null);
   return DocumentoComercial(
-    titulo: os.str('status') == 'orcamento' ? 'Orçamento' : 'Ordem de serviço',
+    titulo: switch (os.str('status')) {
+      'orcamento' => 'Orçamento',
+      'cancelada' => 'Ordem de serviço cancelada',
+      _ => 'Ordem de serviço',
+    },
     oficina: cab.nome,
     documentoOficina: cab.documento,
     telefoneOficina: cab.telefone,
@@ -234,8 +238,42 @@ DocumentoComercial documentoDaOs({
           r.str('status') == 'recebido' ? null : 'pendente',
         ),
     ],
-    observacao: os.strN('defeito_relatado'),
+    observacao: os.strN('defeito_relatado') == null
+        ? null
+        : 'Defeito relatado: ${os.str('defeito_relatado')}',
     validade: validade,
+  );
+}
+
+/// Outro veículo com a mesma placa, quadro ou número de série (sem contar
+/// maiúsculas, espaços e traços); null se não há.
+Json? veiculoComIdentificador(List<Json> veiculos, String identificador,
+    {String? exceto}) {
+  String limpar(String t) =>
+      t.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  final alvo = limpar(identificador);
+  if (alvo.isEmpty) return null;
+  return veiculos
+      .where((v) =>
+          v['deleted_at'] == null &&
+          v.str('id') != exceto &&
+          limpar(v.str('identificador')) == alvo)
+      .firstOrNull;
+}
+
+/// Avisos do comprovante de venda: o que mudou depois de ela ser concluída.
+({String titulo, String? observacao}) avisosComprovante(
+    String status, List<({String nome, double quantidade})> devolvidos) {
+  return (
+    titulo: status == 'cancelada'
+        ? 'Comprovante de venda cancelada'
+        : 'Comprovante de venda',
+    observacao: devolvidos.isEmpty
+        ? null
+        : 'Devolvido: ${[
+            for (final d in devolvidos)
+              '${formatarQuantidade(d.quantidade)} x ${d.nome}'
+          ].join(', ')}',
   );
 }
 

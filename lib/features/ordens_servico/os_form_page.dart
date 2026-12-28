@@ -56,6 +56,8 @@ class _OsFormPageState extends ConsumerState<OsFormPage> {
       'veiculo_id': _veiculoId,
       'mecanico_responsavel_id': mecanicoEfetivo,
       'status': 'orcamento',
+      // Sem internet, a OS só chega ao servidor depois: a data vai junto.
+      'created_at': DateTime.now().toUtc().toIso8601String(),
       'defeito_relatado': vazioParaNulo(_defeito.text),
       'medidor_entrada': lerMedidor(_medidor.text),
     });

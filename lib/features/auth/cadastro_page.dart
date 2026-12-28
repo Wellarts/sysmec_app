@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/env.dart';
 import '../../core/providers.dart';
+import '../../core/ui/seletor.dart';
 import 'auth_ui.dart';
 
 /// Formulário de criação de conta.
@@ -96,11 +97,11 @@ class _CadastroPageState extends ConsumerState<CadastroPage> {
                 ButtonSegment(
                     value: true,
                     icon: Icon(Icons.storefront_outlined),
-                    label: Text('Sou o dono')),
+                    label: RotuloSeletor('Sou o dono')),
                 ButtonSegment(
                     value: false,
                     icon: Icon(Icons.badge_outlined),
-                    label: Text('Tenho convite')),
+                    label: RotuloSeletor('Tenho convite')),
               ],
               selected: {_dono},
               onSelectionChanged: _carregando
@@ -220,7 +221,8 @@ class _CadastroPageState extends ConsumerState<CadastroPage> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.mark_email_read_outlined, size: 56, color: esquema.primary),
+          Icon(Icons.mark_email_read_outlined,
+              size: 56, color: esquema.primary),
           const SizedBox(height: 16),
           Text(
             'Enviamos um link de confirmação para $_confirmacaoEmail. '
@@ -230,8 +232,7 @@ class _CadastroPageState extends ConsumerState<CadastroPage> {
           ),
           const SizedBox(height: 24),
           FilledButton(
-            onPressed: () =>
-                Navigator.of(context).popUntil((r) => r.isFirst),
+            onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst),
             child: const Text('Ir para o login'),
           ),
         ],

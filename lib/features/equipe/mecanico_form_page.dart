@@ -30,6 +30,8 @@ class _MecanicoFormPageState extends ConsumerState<MecanicoFormPage> {
   bool _ativo = true;
   String? _regraId;
   bool _carregando = true;
+  Json _mecanicoAoAbrir = const {};
+  Json _regraAoAbrir = const {};
 
   bool get _novo => widget.mecanicoId == null;
 
@@ -48,6 +50,7 @@ class _MecanicoFormPageState extends ConsumerState<MecanicoFormPage> {
         _telefone.text = formatarTelefone(m.str('telefone'));
         _especialidade.text = m.str('especialidade');
         _ativo = m.flag('ativo');
+        _mecanicoAoAbrir = _dadosMecanico();
       }
       final regra = ref
           .read(tabelaProvider('comissao_regras'))
@@ -62,6 +65,7 @@ class _MecanicoFormPageState extends ConsumerState<MecanicoFormPage> {
         final fixo = regra.inteiro('valor_fixo_servico_centavos');
         _fixo.text =
             fixo == 0 ? '' : formatarMoeda(fixo).replaceFirst('R\$ ', '');
+        _regraAoAbrir = _dadosRegra();
       }
     }
     if (mounted) setState(() => _carregando = false);
@@ -87,21 +91,26 @@ class _MecanicoFormPageState extends ConsumerState<MecanicoFormPage> {
           ? null
           : 'Use um valor de 0 a 100';
 
+  /// O que será gravado, conforme está na tela.
+  Json _dadosMecanico() => {
+        'nome': _nome.text.trim(),
+        'telefone': vazioParaNulo(_telefone.text),
+        'especialidade': vazioParaNulo(_especialidade.text),
+        'ativo': _ativo,
+      };
+
+  Json _dadosRegra() => {
+        'percentual_mao_obra': lerPercentual(_maoObra.text) ?? 0,
+        'percentual_pecas': lerPercentual(_pecas.text) ?? 0,
+        'valor_fixo_servico_centavos': lerMoeda(_fixo.text) ?? 0,
+      };
+
   Future<void> _salvar() async {
     if (!_chave.currentState!.validate()) return;
     final armazem = ref.read(armazemProvider);
     final oficinaId = widget.perfil.oficinaId;
-    final dadosMecanico = <String, dynamic>{
-      'nome': _nome.text.trim(),
-      'telefone': vazioParaNulo(_telefone.text),
-      'especialidade': vazioParaNulo(_especialidade.text),
-      'ativo': _ativo,
-    };
-    final dadosRegra = <String, dynamic>{
-      'percentual_mao_obra': lerPercentual(_maoObra.text) ?? 0,
-      'percentual_pecas': lerPercentual(_pecas.text) ?? 0,
-      'valor_fixo_servico_centavos': lerMoeda(_fixo.text) ?? 0,
-    };
+    final dadosMecanico = _dadosMecanico();
+    final dadosRegra = _dadosRegra();
     await armazem.emLote(() async {
       String mecanicoId;
       if (_novo) {
@@ -109,7 +118,8 @@ class _MecanicoFormPageState extends ConsumerState<MecanicoFormPage> {
             .inserir('mecanicos', {'oficina_id': oficinaId, ...dadosMecanico});
       } else {
         mecanicoId = widget.mecanicoId!;
-        await armazem.atualizar('mecanicos', mecanicoId, dadosMecanico);
+        await armazem.atualizar('mecanicos', mecanicoId,
+            camposAlterados(_mecanicoAoAbrir, dadosMecanico));
       }
       if (_regraId == null) {
         await armazem.inserir('comissao_regras', {
@@ -118,7 +128,8 @@ class _MecanicoFormPageState extends ConsumerState<MecanicoFormPage> {
           ...dadosRegra,
         });
       } else {
-        await armazem.atualizar('comissao_regras', _regraId!, dadosRegra);
+        await armazem.atualizar('comissao_regras', _regraId!,
+            camposAlterados(_regraAoAbrir, dadosRegra));
       }
     });
     if (mounted) Navigator.of(context).pop();

@@ -20,6 +20,12 @@ class SysMecApp extends ConsumerWidget {
       locale: const Locale('pt', 'BR'),
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      // No Android o app ocupa a tela toda: sem isto, a barra de botões do
+      // celular cobre o fim das páginas (ex.: o botão Salvar).
+      builder: (context, pagina) => ColoredBox(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        child: SafeArea(top: false, child: pagina!),
+      ),
       home: const AuthGate(),
     );
   }

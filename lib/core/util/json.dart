@@ -1,6 +1,13 @@
 /// Registro vindo do servidor (ou gravado localmente) como mapa JSON.
 typedef Json = Map<String, dynamic>;
 
+/// Os campos de [agora] que ficaram diferentes de [antes]. Os formulários enviam
+/// só isto: o que outra pessoa mudou nos demais campos não se perde.
+Json camposAlterados(Json antes, Json agora) => {
+      for (final e in agora.entries)
+        if (antes[e.key] != e.value) e.key: e.value
+    };
+
 extension JsonX on Json {
   String str(String chave, [String padrao = '']) {
     final v = this[chave];

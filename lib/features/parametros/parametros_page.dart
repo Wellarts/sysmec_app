@@ -251,6 +251,8 @@ class ParametrosPage extends ConsumerWidget {
                 child: Cartao(
                   padding: EdgeInsets.zero,
                   child: ExpansionTile(
+                    // Guarda se está aberto: sem isto, fecha ao sair da tela.
+                    key: PageStorageKey('parametros-$g'),
                     shape: const Border(),
                     collapsedShape: const Border(),
                     title: Text(_rotulosGrupo[g] ?? 'Outras regras', style: texto.titleSmall),
@@ -365,6 +367,14 @@ class _OficinaSheetState extends ConsumerState<_OficinaSheet> {
   late final _endereco =
       TextEditingController(text: widget.oficina.str('endereco'));
 
+  late final Json _aoAbrir;
+
+  @override
+  void initState() {
+    super.initState();
+    _aoAbrir = _dados();
+  }
+
   @override
   void dispose() {
     for (final c in [_nome, _documento, _telefone, _endereco]) {
@@ -373,16 +383,20 @@ class _OficinaSheetState extends ConsumerState<_OficinaSheet> {
     super.dispose();
   }
 
+  /// O que será gravado, conforme está na tela.
+  Json _dados() => {
+        'nome': _nome.text.trim(),
+        'documento': vazioParaNulo(_documento.text),
+        'telefone': vazioParaNulo(_telefone.text),
+        'endereco': vazioParaNulo(_endereco.text),
+      };
+
   Future<void> _salvar() async {
     if (!_chave.currentState!.validate()) return;
     await ref
         .read(armazemProvider)
-        .atualizar('oficinas', widget.oficina.str('id'), {
-      'nome': _nome.text.trim(),
-      'documento': vazioParaNulo(_documento.text),
-      'telefone': vazioParaNulo(_telefone.text),
-      'endereco': vazioParaNulo(_endereco.text),
-    });
+        .atualizar('oficinas', widget.oficina.str('id'),
+            camposAlterados(_aoAbrir, _dados()));
     if (mounted) Navigator.of(context).pop();
   }
 

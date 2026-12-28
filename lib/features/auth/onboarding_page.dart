@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/providers.dart';
 import '../../core/util/erros.dart';
+import '../../core/ui/seletor.dart';
 import 'auth_providers.dart';
 import 'auth_ui.dart';
 import 'sair.dart';
@@ -132,9 +133,10 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                 SegmentedButton<bool>(
                   segments: const [
                     ButtonSegment(
-                        value: true, label: Text('Criar minha oficina')),
+                        value: true,
+                        label: RotuloSeletor('Criar minha oficina')),
                     ButtonSegment(
-                        value: false, label: Text('Tenho um convite')),
+                        value: false, label: RotuloSeletor('Tenho um convite')),
                   ],
                   selected: {_criar},
                   onSelectionChanged: (v) => setState(() => _criar = v.first),
