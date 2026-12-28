@@ -27,7 +27,7 @@ import 'envio_desativado.dart';
 ///    local volta a ser o do servidor (ou some, se não existir lá).
 class SyncEngine {
   SyncEngine(this._db, this._client,
-      {this.tabelas = const [], this.aoDesativar});
+      {this.tabelas = const [], this.aoDesativar, this.aoPerderSessao});
 
   final AppDatabase _db;
   final SupabaseClient _client;
@@ -38,6 +38,10 @@ class SyncEngine {
   /// O usuário foi desativado: a fila fica guardada e a tela muda para o aviso,
   /// que entrega as alterações ao administrador.
   final void Function()? aoDesativar;
+
+  /// O servidor encerrou a sessão (ex.: o administrador trocou a senha). Nada é
+  /// enviado, e a fila fica no aparelho para quando o usuário entrar de novo.
+  final void Function()? aoPerderSessao;
 
   /// Sincronização em andamento, e se chegou outro pedido no meio dela.
   Future<void>? _emCurso;
@@ -79,6 +83,10 @@ class SyncEngine {
 
   Future<void> _rodada() async {
     try {
+      if (await _sessaoEncerrada()) {
+        aoPerderSessao?.call();
+        return;
+      }
       if (await _desativado()) return;
       await _enviar();
       await _reporRejeitados();
@@ -95,6 +103,21 @@ class SyncEngine {
     } catch (e) {
       // Sem rede, sessão expirada ou assinatura suspensa: tenta na próxima rodada.
       debugPrint('Sincronização interrompida: $e');
+    }
+  }
+
+  /// O token vale por até uma hora mesmo com a sessão já encerrada, e o banco
+  /// confere só o prazo dele. Por isso a pergunta vai ao serviço de login.
+  /// Na dúvida (sem rede, resposta estranha), a sessão continua.
+  Future<bool> _sessaoEncerrada() async {
+    try {
+      await _client.auth.getUser();
+      return false;
+    } on AuthException catch (e) {
+      return const {'session_not_found', 'session_expired', 'user_not_found'}
+          .contains(e.code);
+    } catch (_) {
+      return false;
     }
   }
 

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import 'auth_providers.dart';
 import 'auth_ui.dart';
 import 'cadastro_page.dart';
 import 'redefinir_senha_page.dart';
@@ -31,6 +32,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   Future<void> _entrar() async {
     if (!_form.currentState!.validate()) return;
+    ref.read(sessaoEncerradaProvider.notifier).state = false;
     setState(() {
       _carregando = true;
       _mensagem = null;
@@ -123,7 +125,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 child: const Text('Esqueci a senha'),
               ),
             ),
-            if (_mensagem != null) AvisoErro(_mensagem!, info: _mensagemInfo),
+            if (_mensagem != null)
+              AvisoErro(_mensagem!, info: _mensagemInfo)
+            else if (ref.watch(sessaoEncerradaProvider))
+              const AvisoErro(
+                  'Sua sessão foi encerrada. Entre de novo; se a sua senha foi '
+                  'trocada, use a nova.',
+                  info: true),
             const SizedBox(height: 4),
             BotaoPrincipal(
                 texto: 'Entrar', carregando: _carregando, aoPressionar: _entrar),

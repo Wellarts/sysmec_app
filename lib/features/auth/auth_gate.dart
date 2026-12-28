@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SignOutReason;
 
 import '../home/home_page.dart';
 import 'acesso_desativado_page.dart';
@@ -15,6 +16,20 @@ class AuthGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(authStateProvider, (_, agora) {
+      final motivo = agora.valueOrNull?.signOutReason;
+      if (motivo != null && motivo != SignOutReason.userInitiated) {
+        ref.read(sessaoEncerradaProvider.notifier).state = true;
+      }
+    });
+    // Saiu da conta com outra tela aberta: fecha tudo, senão a tela de entrada
+    // fica escondida atrás dela.
+    ref.listen(usuarioIdProvider, (antes, agora) {
+      if (antes != null && agora == null && !ref.read(trocandoSenhaProvider)) {
+        Navigator.of(context).popUntil((rota) => rota.isFirst);
+      }
+    });
+
     final sessao = ref.watch(sessionProvider);
     if (sessao == null || ref.watch(trocandoSenhaProvider)) {
       return const LoginPage();

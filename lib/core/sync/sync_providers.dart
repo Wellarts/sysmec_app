@@ -59,6 +59,11 @@ final syncEngineProvider = Provider.autoDispose<SyncEngine>((ref) {
     ref.watch(supabaseProvider),
     tabelas: tabelasDaFuncao(funcao),
     aoDesativar: () => ref.invalidate(perfilProvider),
+    aoPerderSessao: () {
+      ref.read(sessaoEncerradaProvider.notifier).state = true;
+      // A sessão já não existe no servidor: falha ao avisá-lo não importa.
+      ref.read(supabaseProvider).auth.signOut().catchError((_) {});
+    },
   );
   motor.iniciar();
   ref.onDispose(motor.parar);

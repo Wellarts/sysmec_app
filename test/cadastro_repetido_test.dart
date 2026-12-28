@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sysmec/core/database/app_database.dart';
 import 'package:sysmec/core/providers.dart';
 import 'package:sysmec/features/auth/auth_gate.dart';
+import 'package:sysmec/features/auth/auth_providers.dart';
 import 'package:sysmec/features/auth/cadastro_situacao.dart';
 
 class _BancoFalso extends Fake implements AppDatabase {
@@ -193,6 +194,26 @@ void main() {
     final servidor = _Servidor(recusarSenha: true);
     await cadastrarDeNovo(tester, servidor);
     expect(servidor.convites, [conviteNovo]);
+  });
+
+  testWidgets('sessão encerrada fecha a tela aberta por cima e explica',
+      (tester) async {
+    await cadastrarDeNovo(tester, _Servidor());
+    expect(find.text('Bem-vindo de volta'), findsNothing);
+    tester.state<NavigatorState>(find.byType(Navigator)).push(
+        MaterialPageRoute<void>(builder: (_) => const Text('Tela por cima')));
+    await tester.pumpAndSettle();
+    expect(find.text('Tela por cima'), findsOneWidget);
+
+    final escopo = ProviderScope.containerOf(
+        tester.element(find.text('Tela por cima')));
+    escopo.read(sessaoEncerradaProvider.notifier).state = true;
+    escopo.read(supabaseProvider).auth.signOut();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tela por cima'), findsNothing);
+    expect(find.text('Bem-vindo de volta'), findsOneWidget);
+    expect(find.textContaining('Sua sessão foi encerrada'), findsOneWidget);
   });
 
   testWidgets('desistir no meio encerra a sessão sem usar o convite antigo',

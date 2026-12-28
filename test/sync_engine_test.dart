@@ -41,6 +41,8 @@ void main() {
   late List<Object?> vendasRecebidas;
   var recusar = false;
   var desativado = false;
+  int? erroUsuario;
+  String? codigoUsuario;
   late List<Object?> entregues;
 
   String? repetido;
@@ -53,6 +55,8 @@ void main() {
     insercoes = [];
     recusar = false;
     desativado = false;
+    erroUsuario = null;
+    codigoUsuario = null;
     entregues = [];
     vendasRecebidas = [];
     // Servidor de mentira: só conhece registrar_venda; as tabelas estão vazias.
@@ -71,6 +75,12 @@ void main() {
         } else {
           resposta.write(jsonEncode('v1'));
         }
+      } else if (erroUsuario != null && pedido.uri.path.endsWith('/user')) {
+        resposta.statusCode = erroUsuario!;
+        // O servidor de verdade manda a versão; sem ela o código não é lido.
+        resposta.headers.set('x-supabase-api-version', '2024-01-01');
+        resposta.write(
+            jsonEncode({'code': codigoUsuario, 'message': 'recusado'}));
       } else if (pedido.uri.path.endsWith('/rpc/minha_situacao')) {
         resposta.write(jsonEncode({'ativo': !desativado, 'oficina': 'A'}));
       } else if (pedido.uri.path.endsWith('/rpc/enviar_alteracoes_pendentes')) {
@@ -201,6 +211,35 @@ void main() {
     await doMecanico.sincronizar();
     expect(await armazem.obter('ordens_servico', 'os6'), isNotNull);
     expect(await armazem.obter('os_itens', 'i1'), isNotNull);
+  });
+
+  test('sessão encerrada no servidor: avisa, não envia e guarda a fila',
+      () async {
+    erroUsuario = 403;
+    codigoUsuario = 'session_not_found';
+    var avisos = 0;
+    final m = SyncEngine(db, cliente, aoPerderSessao: () => avisos++);
+    await m.sincronizar();
+
+    expect(avisos, 1);
+    expect(vendasRecebidas, isEmpty);
+    expect((await db.select(db.syncOutbox).get()).single.status, 'pendente');
+    expect(await armazem.obter('vendas', 'v1'), isNotNull);
+  });
+
+  test('falha ao conferir a sessão não derruba o usuário', () async {
+    for (final (status, codigo) in [
+      (500, 'unexpected_failure'),
+      (429, 'over_request_rate_limit'),
+    ]) {
+      erroUsuario = status;
+      codigoUsuario = codigo;
+      var avisos = 0;
+      final m = SyncEngine(db, cliente, aoPerderSessao: () => avisos++);
+      await m.sincronizar();
+      expect(avisos, 0, reason: codigo);
+    }
+    expect(vendasRecebidas, hasLength(1));
   });
 
   test('usuário desativado: nada se perde e a fila vai para revisão', () async {

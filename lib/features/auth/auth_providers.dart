@@ -11,6 +11,10 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
   return ref.watch(supabaseProvider).auth.onAuthStateChange;
 });
 
+/// Ligado quando a sessão caiu sem o usuário pedir, para a tela de entrada
+/// explicar o que houve.
+final sessaoEncerradaProvider = StateProvider<bool>((ref) => false);
+
 /// Sessão atual (null = não logado). A sessão fica guardada no aparelho.
 final sessionProvider = Provider<Session?>((ref) {
   ref.watch(authStateProvider);
