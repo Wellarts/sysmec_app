@@ -2,13 +2,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/tema.dart';
 import '../util/busca.dart';
+import '../util/codigo_barras.dart';
+import 'leitor_codigo.dart';
 
 class Opcao<T> {
-  const Opcao(this.valor, this.titulo, [this.subtitulo]);
+  const Opcao(this.valor, this.titulo, [this.subtitulo, this.codigo]);
 
   final T valor;
   final String titulo;
   final String? subtitulo;
+
+  /// Código de barras: ler este código escolhe a opção direto.
+  final String? codigo;
 }
 
 /// Abre uma folha com busca para escolher uma opção. Devolve o valor ou null.
@@ -44,12 +49,22 @@ class _Escolha<T> extends StatefulWidget {
 class _EscolhaState<T> extends State<_Escolha<T>> {
   String _filtro = '';
 
+  void _escolherPeloCodigo(String codigo) {
+    final achada =
+        widget.opcoes.where((o) => mesmoCodigo(o.codigo, codigo)).firstOrNull;
+    if (achada != null) Navigator.of(context).pop(achada.valor);
+  }
+
   @override
   Widget build(BuildContext context) {
     final visiveis = widget.opcoes
         .where((o) =>
-            encontra(o.titulo, _filtro) || encontra(o.subtitulo ?? '', _filtro))
+            encontra(o.titulo, _filtro) ||
+            encontra(o.subtitulo ?? '', _filtro) ||
+            (o.codigo != null && encontra(o.codigo!, _filtro)) ||
+            mesmoCodigo(o.codigo, _filtro))
         .toList();
+    final comCodigo = widget.opcoes.any((o) => o.codigo != null);
 
     return Column(
       children: [
@@ -63,10 +78,17 @@ class _EscolhaState<T> extends State<_Escolha<T>> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: TextField(
-            decoration: decoracaoCampo(context, 'Buscar', icone: Icons.search),
-            onChanged: (v) => setState(() => _filtro = v),
-          ),
+          child: comCodigo
+              ? CampoBuscaCodigo(
+                  dica: 'Nome ou código de barras',
+                  aoMudar: (v) => setState(() => _filtro = v),
+                  aoLer: _escolherPeloCodigo,
+                )
+              : TextField(
+                  decoration:
+                      decoracaoCampo(context, 'Buscar', icone: Icons.search),
+                  onChanged: (v) => setState(() => _filtro = v),
+                ),
         ),
         Expanded(
           child: visiveis.isEmpty

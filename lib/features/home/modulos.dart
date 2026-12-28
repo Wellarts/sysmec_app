@@ -11,6 +11,7 @@ import '../pagamentos/pagamentos_page.dart';
 import '../parametros/parametros_page.dart';
 import '../pecas/pecas_page.dart';
 import '../recebimentos/recebimentos_page.dart';
+import '../relatorios/relatorios_page.dart';
 import '../veiculos/veiculos_page.dart';
 import '../vendas/vendas_page.dart';
 
@@ -87,6 +88,12 @@ final _todos = <Modulo>[
     icone: Icons.account_balance_wallet_outlined,
     funcoes: {Funcao.admin},
     conteudo: (perfil) => FinanceiroPage(perfil: perfil),
+  ),
+  Modulo(
+    titulo: 'Relatórios',
+    icone: Icons.bar_chart,
+    funcoes: {Funcao.admin},
+    conteudo: (perfil) => RelatoriosPage(perfil: perfil),
   ),
   Modulo(
     titulo: 'Contas',

@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
+import '../../core/ui/leitor_codigo.dart';
 import '../../core/util/busca.dart';
+import '../../core/util/codigo_barras.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
@@ -44,9 +45,11 @@ class _PecasPageState extends ConsumerState<PecasPage> {
     final texto = Theme.of(context).textTheme;
 
     final lista = pecas
-        .where((p) => encontra(
-            '${p.str('nome')} ${p.str('sku')} ${p.str('codigo_barras')}',
-            _busca))
+        .where((p) =>
+            encontra(
+                '${p.str('nome')} ${p.str('sku')} ${p.str('codigo_barras')}',
+                _busca) ||
+            mesmoCodigo(p.strN('codigo_barras'), _busca))
         .toList()
       ..sort((a, b) =>
           normalizar(a.str('nome')).compareTo(normalizar(b.str('nome'))));
@@ -67,11 +70,10 @@ class _PecasPageState extends ConsumerState<PecasPage> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: TextField(
-                  decoration: decoracaoCampo(context, 'Buscar',
-                      icone: Icons.search,
-                      dica: 'Nome, código ou código de barras'),
-                  onChanged: (v) => setState(() => _busca = v),
+                child: CampoBuscaCodigo(
+                  dica: 'Nome, código ou código de barras',
+                  aoMudar: (v) => setState(() => _busca = v),
+                  aoLer: (_) {},
                 ),
               ),
               if (_gerencia)

@@ -78,6 +78,7 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
             p.str('id'),
             p.str('nome'),
             '${formatarMoeda(p.inteiro('preco_venda_centavos'))} · disp. ${formatarQuantidade(disponivel(p))}',
+            p.strN('codigo_barras'),
           ),
       ],
     );

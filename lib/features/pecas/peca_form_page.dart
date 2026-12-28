@@ -5,6 +5,7 @@ import '../../core/data/armazem.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/desfazer.dart';
+import '../../core/ui/leitor_codigo.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
@@ -284,6 +285,9 @@ class _PecaFormPageState extends ConsumerState<PecaFormPage> {
                   CampoTexto(
                       controlador: _barras,
                       rotulo: 'Código de barras',
+                      acao: _podeEditar
+                          ? BotaoLerCodigo(aoLer: (c) => _barras.text = c)
+                          : null,
                       habilitado: _podeEditar),
                   CampoTexto(
                       controlador: _unidade,

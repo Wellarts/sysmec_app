@@ -694,6 +694,7 @@ class _ItemOsSheetState extends ConsumerState<ItemOsSheet> {
                         p.str('id'),
                         p.str('nome'),
                         '${formatarMoeda(p.inteiro('preco_venda_centavos'))} · disp. ${formatarQuantidade(p.decimal('estoque_atual') - p.decimal('estoque_reservado'))}',
+                        p.strN('codigo_barras'),
                       ),
                   ],
                   valor: _pecaId,

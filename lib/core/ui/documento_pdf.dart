@@ -11,7 +11,7 @@ import '../util/documentos.dart';
 import '../util/formatos.dart';
 import 'campos.dart';
 
-pw.Widget _celula(String texto,
+pw.Widget celulaPdf(String texto,
     {bool negrito = false, pw.TextAlign alinhamento = pw.TextAlign.left}) {
   return pw.Padding(
     padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 4),
@@ -25,7 +25,7 @@ pw.Widget _celula(String texto,
   );
 }
 
-List<pw.Widget> _cabecalho(
+List<pw.Widget> cabecalhoPdf(
         String oficina, String? documento, String? telefone, String? endereco) =>
     [
       pw.Text(oficina,
@@ -45,7 +45,7 @@ Future<Uint8List> gerarPdf(DocumentoComercial d) async {
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(32),
       build: (ctx) => [
-        ..._cabecalho(d.oficina, d.documentoOficina, d.telefoneOficina,
+        ...cabecalhoPdf(d.oficina, d.documentoOficina, d.telefoneOficina,
             d.enderecoOficina),
         pw.Text('${d.titulo} ${d.identificador}',
             style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
@@ -73,22 +73,22 @@ Future<Uint8List> gerarPdf(DocumentoComercial d) async {
             pw.TableRow(
               decoration: const pw.BoxDecoration(color: PdfColors.grey200),
               children: [
-                _celula('Descrição', negrito: true),
-                _celula('Qtd', negrito: true, alinhamento: pw.TextAlign.right),
-                _celula('Unitário',
+                celulaPdf('Descrição', negrito: true),
+                celulaPdf('Qtd', negrito: true, alinhamento: pw.TextAlign.right),
+                celulaPdf('Unitário',
                     negrito: true, alinhamento: pw.TextAlign.right),
-                _celula('Total', negrito: true, alinhamento: pw.TextAlign.right),
+                celulaPdf('Total', negrito: true, alinhamento: pw.TextAlign.right),
               ],
             ),
             for (final l in d.linhas)
               pw.TableRow(
                 children: [
-                  _celula(l.descricao),
-                  _celula(formatarQuantidade(l.quantidade),
+                  celulaPdf(l.descricao),
+                  celulaPdf(formatarQuantidade(l.quantidade),
                       alinhamento: pw.TextAlign.right),
-                  _celula(formatarMoeda(l.unitarioCentavos),
+                  celulaPdf(formatarMoeda(l.unitarioCentavos),
                       alinhamento: pw.TextAlign.right),
-                  _celula(formatarMoeda(l.totalCentavos),
+                  celulaPdf(formatarMoeda(l.totalCentavos),
                       alinhamento: pw.TextAlign.right),
                 ],
               ),
@@ -153,7 +153,7 @@ Future<Uint8List> gerarPdfRecibo(ReciboComissao r) async {
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(32),
       build: (_) => [
-        ..._cabecalho(r.oficina, r.documentoOficina, r.telefoneOficina,
+        ...cabecalhoPdf(r.oficina, r.documentoOficina, r.telefoneOficina,
             r.enderecoOficina),
         pw.Text('Recibo de comissão',
             style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
@@ -177,19 +177,19 @@ Future<Uint8List> gerarPdfRecibo(ReciboComissao r) async {
               repeat: true,
               decoration: const pw.BoxDecoration(color: PdfColors.grey200),
               children: [
-                _celula('Origem', negrito: true),
-                _celula('Data', negrito: true),
-                _celula('Cálculo', negrito: true),
-                _celula('Comissão', negrito: true, alinhamento: direita),
+                celulaPdf('Origem', negrito: true),
+                celulaPdf('Data', negrito: true),
+                celulaPdf('Cálculo', negrito: true),
+                celulaPdf('Comissão', negrito: true, alinhamento: direita),
               ],
             ),
             for (final i in r.itens)
               pw.TableRow(
                 children: [
-                  _celula(i.descricao),
-                  _celula(i.data),
-                  _celula(i.calculo),
-                  _celula(formatarMoeda(i.valorCentavos),
+                  celulaPdf(i.descricao),
+                  celulaPdf(i.data),
+                  celulaPdf(i.calculo),
+                  celulaPdf(formatarMoeda(i.valorCentavos),
                       alinhamento: direita),
                 ],
               ),

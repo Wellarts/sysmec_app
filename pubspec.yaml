@@ -24,6 +24,8 @@ dependencies:
   package_info_plus: ^8.1.0
 
   material_ui: any
+  mobile_scanner: ^7.5.1
+  share_plus: ^12.0.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

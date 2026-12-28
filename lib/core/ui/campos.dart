@@ -20,6 +20,7 @@ class CampoTexto extends StatelessWidget {
     this.validador,
     this.aoMudar,
     this.formatadores,
+    this.acao,
     this.capitalizacao = TextCapitalization.none,
   });
 
@@ -34,6 +35,9 @@ class CampoTexto extends StatelessWidget {
   final String? Function(String? valor)? validador;
   final ValueChanged<String>? aoMudar;
   final List<TextInputFormatter>? formatadores;
+
+  /// Botão no fim do campo.
+  final Widget? acao;
   final TextCapitalization capitalizacao;
 
   @override
@@ -48,7 +52,8 @@ class CampoTexto extends StatelessWidget {
         keyboardType: teclado,
         minLines: linhas,
         maxLines: linhas,
-        decoration: decoracaoCampo(context, rotulo, icone: icone, dica: dica),
+        decoration: decoracaoCampo(context, rotulo, icone: icone, dica: dica)
+            .copyWith(suffixIcon: acao),
         onChanged: aoMudar,
         validator: (v) {
           if (obrigatorio && (v == null || v.trim().isEmpty)) {

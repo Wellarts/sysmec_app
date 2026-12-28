@@ -58,7 +58,8 @@ class _CompraPageState extends ConsumerState<CompraPage> {
       titulo: 'Peça comprada',
       opcoes: [
         for (final p in pecas)
-          Opcao<String>(p.str('id'), p.str('nome'), p.strN('sku'))
+          Opcao<String>(p.str('id'), p.str('nome'), p.strN('sku'),
+              p.strN('codigo_barras'))
       ],
     );
     if (pecaId == null || !mounted) return;
