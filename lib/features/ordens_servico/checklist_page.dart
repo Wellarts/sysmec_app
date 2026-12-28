@@ -5,6 +5,7 @@ import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
 import '../../core/data/fotos.dart';
+import '../../core/ui/seletor.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/foto.dart';
@@ -118,7 +119,8 @@ class ChecklistPage extends ConsumerWidget {
         ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
 
     return Scaffold(
-      appBar: AppBar(title: Text('$titulo · OS ${numeroOs(os)}')),
+      appBar: AppBar(
+          title: RotuloSeletor('$titulo · OS ${numeroOs(os)}')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [

@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/data/armazem.dart';
 import '../../core/providers.dart';
 import '../../core/sync/sync_providers.dart';
+import '../../core/ui/seletor.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/documento_pdf.dart';
@@ -35,9 +36,9 @@ class EquipePage extends ConsumerWidget {
           child: Column(
             children: [
               const TabBar(tabs: [
-                Tab(text: 'Mecânicos'),
-                Tab(text: 'Usuários'),
-                Tab(text: 'Convites'),
+                Tab(child: RotuloSeletor('Mecânicos')),
+                Tab(child: RotuloSeletor('Usuários')),
+                Tab(child: RotuloSeletor('Convites')),
               ]),
               Expanded(
                 child: TabBarView(

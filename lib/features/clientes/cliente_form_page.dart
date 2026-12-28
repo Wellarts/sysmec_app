@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/providers.dart';
+import '../../core/ui/seletor.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/localidades.dart';
@@ -151,7 +152,7 @@ class _ClienteFormPageState extends ConsumerState<ClienteFormPage> {
         bottom: _novo
             ? null
             : const TabBar(
-                tabs: [Tab(text: 'Cadastro'), Tab(text: 'Histórico')]),
+                tabs: [Tab(child: RotuloSeletor('Cadastro')), Tab(child: RotuloSeletor('Histórico'))]),
       ),
       body: _carregando
           ? const Center(child: CircularProgressIndicator())

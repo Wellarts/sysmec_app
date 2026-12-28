@@ -136,7 +136,12 @@ class _HomePageState extends ConsumerState<HomePage> {
               tooltip: 'Menu',
               onPressed: () => _chave.currentState?.openDrawer(),
             ),
-      title: Text(titulo, style: const TextStyle(fontWeight: FontWeight.w700)),
+      // Encolhe com letra grande, em vez de cortar o nome da tela.
+      title: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(titulo,
+            style: const TextStyle(fontWeight: FontWeight.w700)),
+      ),
       centerTitle: false,
       actions: const [StatusSync(), SizedBox(width: 4)],
     );

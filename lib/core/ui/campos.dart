@@ -53,7 +53,8 @@ class CampoTexto extends StatelessWidget {
         minLines: linhas,
         maxLines: linhas,
         decoration: decoracaoCampo(context, rotulo, icone: icone, dica: dica)
-            .copyWith(suffixIcon: acao),
+            // Campo de várias linhas: o rótulo fica no alto, onde se escreve.
+            .copyWith(suffixIcon: acao, alignLabelWithHint: linhas > 1),
         onChanged: aoMudar,
         validator: (v) {
           if (obrigatorio && (v == null || v.trim().isEmpty)) {

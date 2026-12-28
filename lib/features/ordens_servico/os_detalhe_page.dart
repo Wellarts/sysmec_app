@@ -287,6 +287,7 @@ class OsDetalhePage extends ConsumerWidget {
               if (proximos.isNotEmpty) ...[
                 const TituloSecao('Andamento'),
                 Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
                   runSpacing: 8,
                   children: [
@@ -442,6 +443,8 @@ class OsDetalhePage extends ConsumerWidget {
                 ),
               ),
               const TituloSecao('Laudo'),
+              // O rótulo do campo sobe para a borda; sem a folga, cola no título.
+              const SizedBox(height: 8),
               _LaudoEditor(
                   osId: osId,
                   inicial: os.str('laudo'),

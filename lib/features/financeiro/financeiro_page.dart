@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
 import '../../core/data/contas.dart';
+import '../../core/ui/seletor.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/selecionar.dart';
@@ -28,8 +29,8 @@ class FinanceiroPage extends ConsumerWidget {
           child: Column(
             children: [
               const TabBar(tabs: [
-                Tab(text: 'Fluxo de caixa'),
-                Tab(text: 'Fechamento de caixa'),
+                Tab(child: RotuloSeletor('Fluxo de caixa')),
+                Tab(child: RotuloSeletor('Fechamento de caixa')),
               ]),
               Expanded(
                 child: TabBarView(

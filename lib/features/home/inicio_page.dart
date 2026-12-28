@@ -332,15 +332,20 @@ class _ModuloTile extends StatelessWidget {
             const SizedBox(height: 8),
             // Uma palavra só encolhe para caber, em vez de quebrar no meio.
             // O mesmo vale para quem usa a letra do aparelho bem grande.
+            // Reserva sempre duas linhas: assim os ícones ficam na mesma altura.
             Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  modulo.titulo.contains(' ')
-                      ? modulo.titulo.replaceFirst(RegExp(r' (?=\S+$)'), '\n')
-                      : modulo.titulo,
-                  textAlign: TextAlign.center,
-                  style: texto.labelMedium,
+              child: SizedBox(
+                height: MediaQuery.textScalerOf(context).scale(32),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.topCenter,
+                  child: Text(
+                    modulo.titulo.contains(' ')
+                        ? modulo.titulo.replaceFirst(RegExp(r' (?=\S+$)'), '\n')
+                        : modulo.titulo,
+                    textAlign: TextAlign.center,
+                    style: texto.labelMedium,
+                  ),
                 ),
               ),
             ),

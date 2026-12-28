@@ -212,6 +212,7 @@ class _PagamentosPageState extends ConsumerState<PagamentosPage> {
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
                             child: Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               spacing: 8,
                               runSpacing: 4,
                               children: [

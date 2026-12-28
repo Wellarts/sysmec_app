@@ -237,6 +237,8 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
                                 Padding(
                                   padding: const EdgeInsets.only(top: 8),
                                   child: Wrap(
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
                                     spacing: 8,
                                     children: [
                                       if (r.str('status') == 'pendente')

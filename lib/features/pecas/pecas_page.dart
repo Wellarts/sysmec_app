@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/armazem.dart';
+import '../../core/ui/seletor.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/leitor_codigo.dart';
@@ -77,36 +78,35 @@ class _PecasPageState extends ConsumerState<PecasPage> {
                 ),
               ),
               if (_gerencia)
-                SizedBox(
-                  width: double.infinity,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        OutlinedButton.icon(
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  // Tela estreita: os botões dividem a largura e o texto encolhe.
+                  child: Row(
+                    children: [
+                      Flexible(
+                          child: OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) =>
+                                  FornecedoresPage(perfil: widget.perfil)),
+                        ),
+                        icon: const Icon(Icons.local_shipping_outlined),
+                        label: const RotuloSeletor('Fornecedores'),
+                      )),
+                      if (widget.perfil.funcao == Funcao.admin) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                            child: FilledButton.tonalIcon(
                           onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute(
                                 builder: (_) =>
-                                    FornecedoresPage(perfil: widget.perfil)),
+                                    CompraPage(perfil: widget.perfil)),
                           ),
-                          icon: const Icon(Icons.local_shipping_outlined),
-                          label: const Text('Fornecedores'),
-                        ),
-                        if (widget.perfil.funcao == Funcao.admin) ...[
-                          const SizedBox(width: 8),
-                          FilledButton.tonalIcon(
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                  builder: (_) =>
-                                      CompraPage(perfil: widget.perfil)),
-                            ),
-                            icon: const Icon(Icons.add_shopping_cart),
-                            label: const Text('Registrar compra'),
-                          ),
-                        ],
+                          icon: const Icon(Icons.add_shopping_cart),
+                          label: const RotuloSeletor('Registrar compra'),
+                        )),
                       ],
-                    ),
+                    ],
                   ),
                 ),
               Expanded(

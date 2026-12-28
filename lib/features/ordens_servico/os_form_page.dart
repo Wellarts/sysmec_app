@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
+import '../../core/ui/seletor.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/busca.dart';
@@ -102,7 +103,7 @@ class _OsFormPageState extends ConsumerState<OsFormPage> {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Nova ordem de serviço')),
+      appBar: AppBar(title: const RotuloSeletor('Nova ordem de serviço')),
       body: Form(
         autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         key: _chave,
