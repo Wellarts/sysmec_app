@@ -9,14 +9,16 @@ import 'package:sysmec/features/parametros/textos_parametros.dart';
 
 void main() {
   test('todo parâmetro do banco tem texto na tela, sem mostrar a chave', () {
-    final sql = File('supabase/migrations/004_funcoes_e_parametros.sql')
-        .readAsStringSync();
+    final sql = [
+      for (final m in ['004_funcoes_e_parametros', '028_checklist_e_fotos'])
+        File('supabase/migrations/$m.sql').readAsStringSync()
+    ].join('\n');
     final linhas = RegExp(
             r"^\s*\('([a-z]+\.[a-z_]+)',\s*'\w+',\s*'(\w+)',\s*'[^']*',\s*(?:'\[(.*?)\]'|null)",
             multiLine: true)
         .allMatches(sql)
         .toList();
-    expect(linhas.length, 26);
+    expect(linhas.length, 28);
     for (final l in linhas) {
       final texto = textosParametros[l[1]];
       expect(texto, isNotNull, reason: l[1]);
@@ -26,7 +28,7 @@ void main() {
         expect(texto.opcoes.keys, containsAll(opcoes), reason: l[1]);
       }
     }
-    expect(textosParametros.length, 26);
+    expect(textosParametros.length, 28);
   });
 
   test('erros técnicos do servidor saem em português', () {

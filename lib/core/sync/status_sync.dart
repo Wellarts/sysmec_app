@@ -11,6 +11,7 @@ const rotulosTabela = {
   'veiculos': 'Veículo',
   'ordens_servico': 'Ordem de serviço',
   'os_itens': 'Item da OS',
+  'os_checklist': 'Checklist da OS',
   'pecas': 'Peça',
   'movimentos_estoque': 'Movimento de estoque',
   'vendas': 'Venda',

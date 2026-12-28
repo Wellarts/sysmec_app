@@ -26,6 +26,8 @@ dependencies:
   material_ui: any
   mobile_scanner: ^7.5.1
   share_plus: ^12.0.2
+  image_picker: ^1.2.4
+  image: ^4.15.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

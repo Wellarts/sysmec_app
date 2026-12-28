@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -95,6 +96,16 @@ class Armazem {
           for (final (t, dados) in registros) [t, dados['id']]
         ],
       });
+    });
+  }
+
+  /// Guarda uma foto no aparelho e a coloca na fila de envio. [registroId] é o
+  /// registro que vai apontar para ela: grave-o depois, no mesmo lote.
+  Future<void> anexarFoto(
+      String tabela, String registroId, String caminho, Uint8List bytes) {
+    return emLote(() async {
+      await _db.guardarFoto(caminho, bytes);
+      await _enfileirar(tabela, registroId, 'foto', {'caminho': caminho});
     });
   }
 

@@ -17,6 +17,7 @@ import '../../core/util/json.dart';
 import '../auth/perfil.dart';
 import '../financeiro/categorias_despesa_page.dart';
 import '../../core/ui/seletor.dart';
+import 'comprovante.dart';
 
 /// Contas a pagar e pagas (somente admin): despesas, compras e comissões.
 class PagamentosPage extends ConsumerStatefulWidget {
@@ -238,6 +239,10 @@ class _PagamentosPageState extends ConsumerState<PagamentosPage> {
                                       'Para desfazer, reabra o fechamento em Comissões.',
                                       style: texto.bodySmall?.copyWith(
                                           color: esquema.onSurfaceVariant)),
+                                if (p.str('status') == 'pago' ||
+                                    p.strN('foto') != null)
+                                  BotaoComprovante(
+                                      perfil: widget.perfil, pagamento: p),
                                 if (p.str('status') == 'cancelado')
                                   TextButton.icon(
                                     onPressed: () => _reativar(p),

@@ -20,11 +20,13 @@ Future<int> entregarPendentes(AppDatabase db, SupabaseClient client) async {
         ..where((o) => o.status.equals('pendente'))
         ..orderBy([(o) => OrderingTerm.asc(o.id)]))
       .get();
-  if (itens.isEmpty) return 0;
+  // As fotos não vão: o servidor já não aceita arquivos deste usuário.
+  final alteracoes = itens.where((i) => i.operacao != 'foto').toList();
+  if (alteracoes.isEmpty) return 0;
   final aceitas =
       await client.rpc<dynamic>('enviar_alteracoes_pendentes', params: {
     'p_alteracoes': [
-      for (final i in itens)
+      for (final i in alteracoes)
         {
           'chave':
               '${i.registroId}:${i.id}:${i.criadoEm.millisecondsSinceEpoch}',

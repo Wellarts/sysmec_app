@@ -96,6 +96,16 @@ const textosParametros = <String, TextoParametro>{
     'Ligado: só dá para abrir a OS anotando os quilômetros ou as horas de uso do veículo. '
         'Desligado: a anotação é opcional. Bicicletas nunca precisam.',
   ),
+  'os.exigir_checklist_entrada': TextoParametro(
+    'Exigir o checklist de entrada',
+    'Ligado: o serviço só começa depois de responder todos os itens do checklist de entrada. '
+        'Desligado: o checklist é opcional. Nos dois casos, item com problema pede uma foto.',
+  ),
+  'os.exigir_checklist_saida': TextoParametro(
+    'Exigir o checklist de saída',
+    'Ligado: a OS só é concluída depois de responder todos os itens do checklist de saída. '
+        'Desligado: o checklist é opcional.',
+  ),
 
   // Estoque
   'estoque.permitir_saldo_negativo': TextoParametro(

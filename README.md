@@ -23,11 +23,11 @@ Todos funcionam offline (leem do banco local e gravam numa fila que sincroniza d
 |---|---|---|
 | Clientes | todos (mecânico só cadastra) | lista, busca, cadastro, edição, exclusão lógica |
 | Veículos | todos (mecânico só cadastra) | carro, moto, bicicleta e elétrico; cliente, placa ou quadro, medidor |
-| Ordens de serviço | todos (mecânico vê as suas) | abrir, lançar serviços e peças, desconto, laudo, andamento por função, recebimentos, orçamento em PDF ou WhatsApp |
+| Ordens de serviço | todos (mecânico vê as suas) | abrir, lançar serviços e peças, desconto, laudo, checklist de entrada (por tipo de veículo) e de saída, foto dos problemas, andamento por função, recebimentos, orçamento em PDF ou WhatsApp |
 | Peças e estoque | todos (mecânico só consulta) | cadastro, busca por código de barras (câmera do celular ou leitor USB), saldo disponível, estoque baixo, ajuste de estoque, fornecedores; **registrar compra (admin, online)** |
 | Vendas de balcão | admin e atendente | carrinho, cliente opcional, desconto, pagamento dividido, comprovante (imprimir, PDF, WhatsApp), cancelamento e devolução |
 | Recebimentos | admin e atendente | contas a receber (fiado, boleto), baixa e estorno (admin) |
-| Financeiro e caixa | admin | fluxo de caixa por período, contas a pagar, fechamento do dia |
+| Financeiro e caixa | admin | fluxo de caixa por período, contas a pagar com foto do comprovante, fechamento do dia |
 | Relatórios | admin | entradas, saídas e saldo por conta no período, com os mesmos números do extrato; lucro por OS e venda, 10 maiores clientes, mecânicos e atendentes, e rentabilidade de peças; exporta em PDF ou planilha (CSV) |
 | Comissões | todos (cada um vê as suas) | totais por situação; admin **aprova e fecha período (online)** |
 | Mecânicos e usuários | admin | mecânicos com regra de comissão, função e situação dos usuários, **convites (online)** |
@@ -135,6 +135,9 @@ test/clientes_repository_test.dart
    colunas geradas (o servidor define ou ignora).
 6. Ao **sair da conta**, o banco local é apagado (avisa antes se houver alterações não
    enviadas).
+7. **Fotos:** reduzidas no aparelho (60 KB na OS, 120 KB no comprovante), esperam na mesma
+   fila e sobem **antes** do registro que aponta para elas. Ficam no espaço fechado `fotos`
+   do Storage. O app não apaga fotos de lá: trocar ou tirar só desfaz a ligação.
 
 ## Limitações conhecidas
 

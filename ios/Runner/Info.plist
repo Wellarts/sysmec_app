@@ -3,7 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Para ler o código de barras das peças.</string>
+	<string>Para ler o código de barras das peças e tirar fotos do veículo e dos comprovantes.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Para anexar fotos do veículo e dos comprovantes.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

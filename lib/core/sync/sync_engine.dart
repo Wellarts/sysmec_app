@@ -10,6 +10,9 @@ import '../database/app_database.dart';
 import '../util/erros.dart';
 import 'envio_desativado.dart';
 
+/// Onde as fotos ficam no servidor.
+const espacoFotos = 'fotos';
+
 /// Motor de sincronização offline-first.
 ///
 /// Contrato com o servidor (veja supabase/README.md):
@@ -142,10 +145,20 @@ class SyncEngine {
           ..orderBy([(o) => OrderingTerm.asc(o.id)]))
         .get();
 
+    // Se o envio de uma foto falha por um problema passageiro, o que depende dela
+    // espera a próxima rodada; o resto da fila segue.
+    final adiados = <Object?>{};
     for (final item in itens) {
       final dados = jsonDecode(item.payload) as Map<String, dynamic>;
+      if (adiados.contains(item.registroId) ||
+          adiados.contains(dados['os_id'])) {
+        adiados.add(item.registroId);
+        continue;
+      }
       try {
-        if (item.operacao == 'insert') {
+        if (item.operacao == 'foto') {
+          await _enviarFoto(dados['caminho'] as String);
+        } else if (item.operacao == 'insert') {
           await _inserir(item.tabela, dados);
         } else if (item.operacao == 'rpc') {
           await _client.rpc<dynamic>(dados['funcao'] as String,
@@ -180,9 +193,48 @@ class SyncEngine {
             erro: Value(mensagemServidor(e)),
           ),
         );
+      } on StorageException catch (e) {
+        if (_recusaDefinitiva(e)) {
+          if (await _desativado()) throw StateError('usuário desativado');
+          await (_db.update(_db.syncOutbox)..where((o) => o.id.equals(item.id)))
+              .write(const SyncOutboxCompanion(
+            status: Value('erro'),
+            erro: Value('O servidor não aceitou a foto. Tire outra foto.'),
+          ));
+        } else {
+          debugPrint('Foto adiada: $e');
+          // O caminho é oficina/pasta/dono/arquivo.
+          adiados.add(item.registroId);
+          adiados.add((dados['caminho'] as String).split('/')[2]);
+        }
       }
       // Qualquer outro erro (rede) sobe e interrompe a rodada, preservando a ordem.
     }
+  }
+
+  Future<void> _enviarFoto(String caminho) async {
+    final bytes = await _db.obterFoto(caminho);
+    if (bytes == null) {
+      throw const StorageException('Foto não encontrada no aparelho',
+          statusCode: '404');
+    }
+    try {
+      await _client.storage.from(espacoFotos).uploadBinary(caminho, bytes,
+          fileOptions: const FileOptions(contentType: 'image/jpeg'));
+    } on StorageException catch (e) {
+      // Já tinha chegado: a internet caiu antes da resposta.
+      if (e.statusCode != '409') rethrow;
+    }
+  }
+
+  /// Repetir não adianta? Queda de rede, servidor ocupado e login vencido passam.
+  bool _recusaDefinitiva(StorageException e) {
+    final codigo = int.tryParse(e.statusCode ?? '');
+    return codigo != null &&
+        codigo >= 400 &&
+        codigo < 500 &&
+        !const {401, 408, 429}.contains(codigo) &&
+        !e.message.toLowerCase().contains(RegExp('jwt|"exp"'));
   }
 
   /// Insere sem duplicar: se a internet caiu depois de o servidor gravar, o
@@ -309,25 +361,27 @@ class SyncEngine {
   }
 
   /// Uma OS antiga pode chegar só agora: a que foi passada para este mecânico. Os
-  /// itens dela não mudaram, então o cursor de os_itens não os traria.
+  /// itens e o checklist dela não mudaram, então o cursor deles não os traria.
   Future<void> _receberItensDasNovas(List<Map<String, dynamic>> ordens) async {
-    if (await _lerCursor('cursor:os_itens') == null) return;
     final novas = [
       for (final o in ordens)
         if (await _db.obterRegistro('ordens_servico', o['id'] as String) ==
             null)
           o['id'] as String
     ];
-    // Em blocos, para o endereço da consulta não ficar grande demais.
-    for (var i = 0; i < novas.length; i += 50) {
-      final itens = await _client
-          .from('os_itens')
-          .select()
-          .inFilter('os_id', novas.skip(i).take(50).toList());
-      final comPendencia = await _idsComPendencia('os_itens');
-      for (final item in itens) {
-        if (comPendencia.contains(item['id'])) continue;
-        await _db.gravarRegistro('os_itens', item);
+    for (final tabela in const ['os_itens', 'os_checklist']) {
+      if (await _lerCursor('cursor:$tabela') == null) continue;
+      // Em blocos, para o endereço da consulta não ficar grande demais.
+      for (var i = 0; i < novas.length; i += 50) {
+        final linhas = await _client
+            .from(tabela)
+            .select()
+            .inFilter('os_id', novas.skip(i).take(50).toList());
+        final comPendencia = await _idsComPendencia(tabela);
+        for (final linha in linhas) {
+          if (comPendencia.contains(linha['id'])) continue;
+          await _db.gravarRegistro(tabela, linha);
+        }
       }
     }
   }

@@ -12,10 +12,12 @@ import '../../core/ui/cartao.dart';
 import '../../core/ui/documento_pdf.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/calculos.dart';
+import '../../core/util/checklist.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
 import '../../core/ui/seletor.dart';
+import 'checklist_page.dart';
 import 'os_page.dart';
 
 String _rotuloAcao(String atual, String novo) => switch (novo) {
@@ -40,7 +42,15 @@ class OsDetalhePage extends ConsumerWidget {
 
   Future<void> _mudarStatus(
       BuildContext context, WidgetRef ref, String atual, String novo,
-      {DateTime? validade}) async {
+      {DateTime? validade, String? checklistPendente}) async {
+    if (checklistPendente != null) {
+      avisar(
+          context,
+          'Responda todos os itens do checklist de '
+          '${etapasChecklist[checklistPendente]!.toLowerCase()} antes de '
+          '${checklistPendente == 'entrada' ? 'iniciar o serviço' : 'concluir a OS'}.');
+      return abrirChecklist(context, perfil, osId, checklistPendente);
+    }
     final avisoVencido = validade != null && orcamentoVencido(validade)
         ? 'Atenção: este orçamento venceu em ${formatarData(validade)}. '
         : '';
@@ -199,6 +209,20 @@ class OsDetalhePage extends ConsumerWidget {
     final proximos = proximosStatusOs(status, perfil.funcao.name,
         exigirAprovacao: exigeAprovacao(parametros));
     final validade = validadeOrcamento(os, parametros);
+    final checklist = lerTabela(ref, 'os_checklist');
+    final tipoVeiculo = veiculo?.strN('tipo');
+    final exigeEntrada =
+        parametroLigado(parametros, 'os.exigir_checklist_entrada');
+    final exigeSaida = parametroLigado(parametros, 'os.exigir_checklist_saida');
+    String? pendente(String nova) => checklistPendente(
+          atual: status,
+          nova: nova,
+          exigeEntrada: exigeEntrada,
+          exigeSaida: exigeSaida,
+          faltamEntrada:
+              faltamNoChecklist(checklist, osId, tipoVeiculo, 'entrada'),
+          faltamSaida: faltamNoChecklist(checklist, osId, tipoVeiculo, 'saida'),
+        );
     final vencido = validade != null && orcamentoVencido(validade);
 
     final documento = documentoDaOs(
@@ -277,7 +301,8 @@ class OsDetalhePage extends ConsumerWidget {
                           : FilledButton.tonal(
                               onPressed: () => _mudarStatus(
                                   context, ref, status, p,
-                                  validade: validade),
+                                  validade: validade,
+                                  checklistPendente: pendente(p)),
                               child: Text(_rotuloAcao(status, p)),
                             ),
                   ],
@@ -315,6 +340,18 @@ class OsDetalhePage extends ConsumerWidget {
                   ),
                 ),
               ],
+              const TituloSecao('Checklist'),
+              for (final etapa in etapasChecklist.keys)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: CartaoChecklist(
+                    perfil: perfil,
+                    os: os,
+                    tipoVeiculo: tipoVeiculo,
+                    etapa: etapa,
+                    exigido: etapa == 'entrada' ? exigeEntrada : exigeSaida,
+                  ),
+                ),
               TituloSecao(
                 'Itens',
                 acao: osEditavel(status)

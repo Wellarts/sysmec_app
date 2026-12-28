@@ -17,6 +17,7 @@ const _comuns = [
   'pecas',
   'ordens_servico',
   'os_itens',
+  'os_checklist',
   'comissoes',
   'comissao_regras',
 ];

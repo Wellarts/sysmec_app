@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -49,10 +50,16 @@ void main() {
   var osRepassada = false;
   late List<HttpRequest> insercoes;
 
+  /// Resposta do servidor ao receber uma foto, e a ordem do que chegou.
+  var statusFoto = 200;
+  late List<String> chegadas;
+
   setUp(() async {
     repetido = null;
     osRepassada = false;
     insercoes = [];
+    statusFoto = 200;
+    chegadas = [];
     recusar = false;
     desativado = false;
     erroUsuario = null;
@@ -62,9 +69,18 @@ void main() {
     // Servidor de mentira: só conhece registrar_venda; as tabelas estão vazias.
     servidor = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     servidor.listen((pedido) async {
-      final corpo = await utf8.decoder.bind(pedido).join();
+      final bruto = [await for (final parte in pedido) ...parte];
+      final corpo = utf8.decode(bruto, allowMalformed: true);
+      if (pedido.method != 'GET' && !pedido.uri.path.contains('/rpc/')) {
+        chegadas.add('${pedido.method} ${pedido.uri.path}');
+      }
       final resposta = pedido.response..headers.contentType = ContentType.json;
-      if (pedido.uri.path.endsWith('/rpc/registrar_venda')) {
+      if (pedido.uri.path.contains('/storage/v1/object/')) {
+        resposta.statusCode = statusFoto == 200 ? 200 : 400;
+        resposta.write(jsonEncode(statusFoto == 200
+            ? {'Key': 'x', 'Id': 'y'}
+            : {'statusCode': '$statusFoto', 'error': 'e', 'message': 'm'}));
+      } else if (pedido.uri.path.endsWith('/rpc/registrar_venda')) {
         vendasRecebidas.add(jsonDecode(corpo));
         if (recusar) {
           resposta.statusCode = 400;
@@ -79,8 +95,8 @@ void main() {
         resposta.statusCode = erroUsuario!;
         // O servidor de verdade manda a versão; sem ela o código não é lido.
         resposta.headers.set('x-supabase-api-version', '2024-01-01');
-        resposta.write(
-            jsonEncode({'code': codigoUsuario, 'message': 'recusado'}));
+        resposta
+            .write(jsonEncode({'code': codigoUsuario, 'message': 'recusado'}));
       } else if (pedido.uri.path.endsWith('/rpc/minha_situacao')) {
         resposta.write(jsonEncode({'ativo': !desativado, 'oficina': 'A'}));
       } else if (pedido.uri.path.endsWith('/rpc/enviar_alteracoes_pendentes')) {
@@ -100,8 +116,7 @@ void main() {
         } else {
           resposta.statusCode = 201;
         }
-      } else if (osRepassada &&
-          pedido.uri.path.endsWith('/ordens_servico')) {
+      } else if (osRepassada && pedido.uri.path.endsWith('/ordens_servico')) {
         resposta.write(jsonEncode([
           {'id': 'os6', 'updated_at': '2026-12-25T22:00:00Z'}
         ]));
@@ -206,11 +221,74 @@ void main() {
     osRepassada = true;
     await db.into(db.syncEstado).insert(SyncEstadoCompanion.insert(
         chave: 'cursor:os_itens', valor: '2026-12-25T00:00:00Z'));
-    final doMecanico = SyncEngine(db, cliente,
-        tabelas: const ['ordens_servico', 'os_itens']);
+    final doMecanico =
+        SyncEngine(db, cliente, tabelas: const ['ordens_servico', 'os_itens']);
     await doMecanico.sincronizar();
     expect(await armazem.obter('ordens_servico', 'os6'), isNotNull);
     expect(await armazem.obter('os_itens', 'i1'), isNotNull);
+  });
+
+  /// Item com problema da OS os9, com a foto na fila, e depois a OS iniciada.
+  Future<void> problemaComFoto() => armazem.emLote(() async {
+        await armazem.anexarFoto('os_checklist', 'c1', 'of/os/os9/f.jpg',
+            Uint8List.fromList([1, 2, 3]));
+        await armazem.inserir('os_checklist', {
+          'id': 'c1',
+          'os_id': 'os9',
+          'situacao': 'problema',
+          'foto': 'of/os/os9/f.jpg',
+        });
+        await armazem.inserir('clientes_teste', {'id': 'x1'});
+      });
+
+  test('a foto sobe antes do item que aponta para ela', () async {
+    await problemaComFoto();
+    await motor.sincronizar();
+    expect(chegadas, [
+      'POST /storage/v1/object/fotos/of/os/os9/f.jpg',
+      'POST /rest/v1/os_checklist',
+      'POST /rest/v1/clientes_teste',
+    ]);
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+    expect(await db.obterFoto('of/os/os9/f.jpg'), [1, 2, 3]);
+  });
+
+  test('foto que já tinha chegado conta como entregue', () async {
+    statusFoto = 409;
+    await problemaComFoto();
+    await motor.sincronizar();
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
+
+  test('envio de fotos fora do ar segura só o que depende da foto', () async {
+    statusFoto = 503;
+    await problemaComFoto();
+    await armazem.atualizar('ordens_servico', 'os9', {'status': 'aprovada'});
+    await motor.sincronizar();
+    final fila = await db.select(db.syncOutbox).get();
+    expect(fila.map((i) => (i.tabela, i.operacao, i.status)), [
+      ('os_checklist', 'foto', 'pendente'),
+      ('os_checklist', 'insert', 'pendente'),
+      ('ordens_servico', 'update', 'pendente'),
+    ]);
+    expect(chegadas.last, 'POST /rest/v1/clientes_teste');
+  });
+
+  test('foto recusada aparece como erro', () async {
+    statusFoto = 403;
+    await problemaComFoto();
+    await motor.sincronizar();
+    final fila = await db.select(db.syncOutbox).get();
+    expect(fila.single.operacao, 'foto');
+    expect(fila.single.status, 'erro');
+    expect(fila.single.erro, contains('foto'));
+  });
+
+  test('ao perder o acesso ficam só as fotos ainda não enviadas', () async {
+    await problemaComFoto();
+    await db.guardarFoto('of/os/os9/antiga.jpg', Uint8List(1));
+    await db.limparMenosPendentes();
+    expect((await db.select(db.fotos).get()).single.caminho, 'of/os/os9/f.jpg');
   });
 
   test('sessão encerrada no servidor: avisa, não envia e guarda a fila',

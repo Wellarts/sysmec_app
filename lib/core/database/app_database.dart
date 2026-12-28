@@ -52,7 +52,7 @@ class SyncOutbox extends Table {
   TextColumn get tabela => text()();
   TextColumn get registroId => text()();
 
-  /// 'insert', 'update' ou 'rpc' (chamada a uma função do servidor)
+  /// 'insert', 'update', 'rpc' (chamada a uma função do servidor) ou 'foto'
   TextColumn get operacao => text()();
 
   /// JSON com os campos a enviar
@@ -74,14 +74,25 @@ class SyncEstado extends Table {
   Set<Column> get primaryKey => {chave};
 }
 
-@DriftDatabase(tables: [Clientes, Registros, SyncOutbox, SyncEstado])
+/// Fotos deste aparelho, já reduzidas: as que ele tirou e as que já abriu. Assim
+/// aparecem sem internet, e uma foto nova espera aqui até ser enviada.
+@DataClassName('FotoLocal')
+class Fotos extends Table {
+  TextColumn get caminho => text()();
+  BlobColumn get bytes => blob()();
+
+  @override
+  Set<Column> get primaryKey => {caminho};
+}
+
+@DriftDatabase(tables: [Clientes, Registros, SyncOutbox, SyncEstado, Fotos])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'sysmec'));
 
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -92,6 +103,7 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(clientes, clientes.cidade);
             await m.addColumn(clientes, clientes.estado);
           }
+          if (de < 4) await m.createTable(fotos);
         },
       );
 
@@ -140,6 +152,28 @@ class AppDatabase extends _$AppDatabase {
         const SyncOutboxCompanion(status: Value('pendente'), erro: Value(null)),
       );
 
+  // --- fotos --------------------------------------------------------------------
+
+  Future<Uint8List?> obterFoto(String caminho) async =>
+      (await (select(fotos)..where((f) => f.caminho.equals(caminho)))
+              .getSingleOrNull())
+          ?.bytes;
+
+  Future<void> guardarFoto(String caminho, Uint8List bytes) =>
+      into(fotos).insertOnConflictUpdate(
+          FotosCompanion.insert(caminho: caminho, bytes: bytes));
+
+  /// Apaga as fotos que já estão no servidor. As que esperam envio ficam.
+  Future<void> _apagarFotosEnviadas() async {
+    final fila = await (select(syncOutbox)
+          ..where((o) => o.operacao.equals('foto')))
+        .get();
+    final aEnviar = [
+      for (final o in fila) (jsonDecode(o.payload) as Json)['caminho'] as String
+    ];
+    await (delete(fotos)..where((f) => f.caminho.isNotIn(aEnviar))).go();
+  }
+
   // --- perfil e limpeza ---------------------------------------------------------
 
   /// Cache do perfil do usuário (função e oficina), para abrir o app sem internet.
@@ -165,6 +199,7 @@ class AppDatabase extends _$AppDatabase {
               .any((campo) => antes[campo] != perfil[campo])) {
             await delete(registros).go();
             await delete(clientes).go();
+            await _apagarFotosEnviadas();
             await (delete(syncEstado)..where((e) => e.chave.like('cursor:%')))
                 .go();
           }
@@ -181,6 +216,7 @@ class AppDatabase extends _$AppDatabase {
         await (delete(syncOutbox)
               ..where((o) => o.status.equals('pendente').not()))
             .go();
+        await _apagarFotosEnviadas();
       });
 
   /// Apaga tudo ao sair da conta: o aparelho não pode guardar dados de outra oficina.
