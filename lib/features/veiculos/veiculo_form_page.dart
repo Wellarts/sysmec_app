@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/selecionar.dart';
+import '../../core/util/atributos_veiculo.dart';
 import '../../core/util/busca.dart';
 import '../../core/util/calculos.dart';
 import '../../core/util/formatos.dart';
@@ -43,6 +44,12 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
   String _unidade = 'km';
   bool _carregando = true;
   Json _aoAbrir = const {};
+
+  /// Campos próprios de cada tipo. O texto fica guardado ao trocar de tipo.
+  final _atributos = {
+    for (final chave in chavesAtributos) chave: TextEditingController()
+  };
+  Map<String, Json> _atributosAoAbrir = const {};
 
   bool get _novo => widget.veiculoId == null;
   bool get _podeEditar => _novo || widget.perfil.funcao != Funcao.mecanico;
@@ -91,6 +98,11 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
             : formatarQuantidade(v.decimal('medidor_atual'));
         _observacoes.text = v.str('observacoes');
         _aoAbrir = _dados();
+        _atributosAoAbrir =
+            await lerAtributos(ref.read(armazemProvider), widget.veiculoId!);
+        for (final a in _atributosAoAbrir.entries) {
+          _atributos[a.key]?.text = a.value.str('valor');
+        }
       }
     }
     if (mounted) setState(() => _carregando = false);
@@ -105,7 +117,8 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
       _identificador,
       _corOutra,
       _medidor,
-      _observacoes
+      _observacoes,
+      ..._atributos.values,
     ]) {
       c.dispose();
     }
@@ -155,14 +168,28 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
     }
     final armazem = ref.read(armazemProvider);
     final dados = _dados();
-    String id;
-    if (_novo) {
-      id = await armazem.inserir(
-          'veiculos', {'oficina_id': widget.perfil.oficinaId, ...dados});
-    } else {
-      id = widget.veiculoId!;
-      await armazem.atualizar('veiculos', id, camposAlterados(_aoAbrir, dados));
-    }
+    final id = await armazem.emLote(() async {
+      final String id;
+      if (_novo) {
+        id = await armazem.inserir(
+            'veiculos', {'oficina_id': widget.perfil.oficinaId, ...dados});
+      } else {
+        id = widget.veiculoId!;
+        await armazem.atualizar(
+            'veiculos', id, camposAlterados(_aoAbrir, dados));
+      }
+      await gravarAtributos(
+        armazem,
+        oficinaId: widget.perfil.oficinaId,
+        veiculoId: id,
+        antes: _atributosAoAbrir,
+        valores: {
+          for (final a in atributosDoTipo(_tipo))
+            a.chave: vazioParaNulo(_atributos[a.chave]!.text)
+        },
+      );
+      return id;
+    });
     if (mounted) Navigator.of(context).pop(id);
   }
 
@@ -180,6 +207,34 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
     if (!ok) return;
     await ref.read(armazemProvider).excluir('veiculos', widget.veiculoId!);
     if (mounted) Navigator.of(context).pop();
+  }
+
+  Widget _campoAtributo(AtributoVeiculo a) {
+    final controlador = _atributos[a.chave]!;
+    final opcoes = a.opcoes;
+    if (opcoes != null) {
+      return CampoEscolha<String>(
+        key: ValueKey(a.chave),
+        rotulo: a.rotulo,
+        habilitado: _podeEditar,
+        opcoes: [for (final o in opcoes) Opcao(o, o)],
+        valor: vazioParaNulo(controlador.text),
+        aoEscolher: (v) => setState(() => controlador.text = v),
+        aoLimpar: () => setState(controlador.clear),
+      );
+    }
+    return CampoTexto(
+      key: ValueKey(a.chave),
+      controlador: controlador,
+      rotulo: a.rotulo,
+      dica: a.dica,
+      habilitado: _podeEditar,
+      teclado: a.inteiro ? TextInputType.number : null,
+      validador: (v) {
+        if (!a.inteiro || v == null || v.trim().isEmpty) return null;
+        return (int.tryParse(v.trim()) ?? 0) > 0 ? null : 'Número inválido';
+      },
+    );
   }
 
   @override
@@ -297,6 +352,7 @@ class _VeiculoFormPageState extends ConsumerState<VeiculoFormPage> {
                     },
                     habilitado: _podeEditar,
                   ),
+                  for (final a in atributosDoTipo(_tipo)) _campoAtributo(a),
                   CampoEscolha<String>(
                     rotulo: 'Cor',
                     icone: Icons.palette_outlined,

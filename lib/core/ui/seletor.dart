@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Texto de um botão do seletor: fica sempre em uma linha e encolhe se faltar
 /// espaço (celular pequeno ou letra grande), em vez de quebrar a palavra.

@@ -1,15 +1,17 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/env.dart';
 import '../../core/providers.dart';
 import '../../core/ui/seletor.dart';
 import 'auth_ui.dart';
+import 'cadastro_situacao.dart';
+import 'redefinir_senha_page.dart';
 
 /// Formulário de criação de conta.
 ///
 /// Dono da oficina: informa o nome da oficina (vira administrador).
-/// Mecânico ou atendente: informa o código (ou link) do convite recebido do
+/// Mecânico ou atendente: informa o código do convite recebido do
 /// administrador. Os dados da oficina/convite vão junto no cadastro e a tela
 /// seguinte ([OnboardingPage]) conclui sozinha, mesmo que o e-mail precise ser
 /// confirmado antes do primeiro acesso.
@@ -52,20 +54,33 @@ class _CadastroPageState extends ConsumerState<CadastroPage> {
         'tipo': _dono ? 'dono' : 'convite',
         'nome': _nome.text.trim(),
         if (_dono) 'oficina': _oficina.text.trim(),
-        if (!_dono) 'codigo': extrairCodigoConvite(_codigo.text),
+        if (!_dono) 'codigo': _codigo.text.trim(),
       };
-      final resposta = await ref.read(supabaseProvider).auth.signUp(
-            email: _email.text.trim(),
+      final auth = ref.read(supabaseProvider).auth;
+      final email = _email.text.trim();
+      final resposta = await auth.signUp(
+            email: email,
             password: _senha.text,
             data: {'cadastro': cadastro},
             emailRedirectTo: Env.urlConfirmacao,
           );
       if (!mounted) return;
-      if (resposta.session != null) {
-        // Já entrou: o AuthGate mostra a conclusão do cadastro.
-        Navigator.of(context).popUntil((r) => r.isFirst);
-      } else {
-        setState(() => _confirmacaoEmail = _email.text.trim());
+      switch (situacaoDoCadastro(resposta)) {
+        case SituacaoCadastro.entrou:
+          // Já entrou: o AuthGate mostra a conclusão do cadastro.
+          Navigator.of(context).popUntil((r) => r.isFirst);
+        case SituacaoCadastro.confirmarEmail:
+          setState(() => _confirmacaoEmail = email);
+        case SituacaoCadastro.jaExiste:
+          setState(() => _erro = 'Este e-mail já tem cadastro. Volte e use '
+              '"Entrar" ou "Esqueci a senha".');
+        case SituacaoCadastro.cadastroAntigo:
+          // Com o código do e-mail, os dados de agora substituem os antigos.
+          await auth.resetPasswordForEmail(email);
+          if (!mounted) return;
+          await Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => RedefinirSenhaPage(
+                  email: email, senha: _senha.text, cadastro: cadastro)));
       }
     } catch (e) {
       if (mounted) setState(() => _erro = mensagemErroAuth(e));
@@ -147,7 +162,7 @@ class _CadastroPageState extends ConsumerState<CadastroPage> {
             else
               CampoAuth(
                 controlador: _codigo,
-                rotulo: 'Código ou link do convite',
+                rotulo: 'Código do convite',
                 icone: Icons.vpn_key_outlined,
                 acao: TextInputAction.next,
                 validador: (v) => (v == null || v.trim().isEmpty)

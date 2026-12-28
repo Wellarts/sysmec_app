@@ -1,6 +1,14 @@
 import 'calculos.dart';
 import 'formatos.dart';
 
+String _nomePdf(String texto) {
+  final base = texto
+      .replaceAll('ç', 'c')
+      .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')
+      .replaceAll(RegExp(r'_$'), '');
+  return '$base.pdf';
+}
+
 class LinhaDoc {
   const LinhaDoc({
     required this.descricao,
@@ -67,13 +75,7 @@ class DocumentoComercial {
   final DateTime? validade;
   final String aviso;
 
-  String get nomeArquivo {
-    final base = '$titulo $identificador'
-        .replaceAll('ç', 'c')
-        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')
-        .replaceAll(RegExp(r'_$'), '');
-    return '$base.pdf';
-  }
+  String get nomeArquivo => _nomePdf('$titulo $identificador');
 
   /// Texto para enviar pelo WhatsApp (formatação *negrito* do próprio aplicativo).
   String textoWhatsapp() {
@@ -114,4 +116,54 @@ class DocumentoComercial {
     b.write(aviso);
     return b.toString();
   }
+}
+
+class ItemRecibo {
+  const ItemRecibo({
+    required this.descricao,
+    required this.data,
+    required this.calculo,
+    required this.valorCentavos,
+  });
+
+  final String descricao;
+  final String data;
+
+  /// Como se chegou ao valor, ex.: "10% de R$ 200,00".
+  final String calculo;
+  final int valorCentavos;
+}
+
+/// Recibo do pagamento de comissões de um período fechado.
+class ReciboComissao {
+  const ReciboComissao({
+    required this.oficina,
+    this.documentoOficina,
+    this.telefoneOficina,
+    this.enderecoOficina,
+    required this.beneficiario,
+    required this.inicio,
+    required this.fim,
+    required this.pagoEm,
+    required this.itens,
+    required this.totalCentavos,
+  });
+
+  final String oficina;
+  final String? documentoOficina;
+  final String? telefoneOficina;
+  final String? enderecoOficina;
+  final String beneficiario;
+  final String inicio;
+  final String fim;
+  final String pagoEm;
+  final List<ItemRecibo> itens;
+  final int totalCentavos;
+
+  /// Falso enquanto as comissões do fechamento não terminaram de sincronizar.
+  bool get completo =>
+      itens.isNotEmpty &&
+      itens.fold<int>(0, (s, i) => s + i.valorCentavos) == totalCentavos;
+
+  String get nomeArquivo => _nomePdf('Recibo de comissao $inicio a $fim');
 }

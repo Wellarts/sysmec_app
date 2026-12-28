@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -314,7 +314,6 @@ class _ConviteSheet extends ConsumerStatefulWidget {
 
 class _ConviteSheetState extends ConsumerState<_ConviteSheet> {
   String _funcao = 'atendente';
-  String _modo = 'codigo';
   String? _mecanicoId;
   bool _salvando = false;
   String? _codigo;
@@ -328,7 +327,7 @@ class _ConviteSheetState extends ConsumerState<_ConviteSheet> {
           .insert({
             'oficina_id': widget.perfil.oficinaId,
             'funcao': _funcao,
-            'modo': _modo,
+            'modo': 'codigo',
             'mecanico_id': _funcao == 'mecanico' ? _mecanicoId : null,
           })
           .select()
@@ -338,9 +337,10 @@ class _ConviteSheetState extends ConsumerState<_ConviteSheet> {
     } on PostgrestException catch (e) {
       if (mounted) avisar(context, mensagemServidor(e));
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         avisar(
             context, 'Sem conexão: o convite precisa ser criado com internet.');
+      }
     } finally {
       if (mounted) setState(() => _salvando = false);
     }
@@ -402,15 +402,6 @@ class _ConviteSheetState extends ConsumerState<_ConviteSheet> {
                     ],
                     valor: _funcao,
                     aoEscolher: (v) => setState(() => _funcao = v),
-                  ),
-                  CampoEscolha<String>(
-                    rotulo: 'Formato',
-                    opcoes: const [
-                      Opcao('codigo', 'Código curto'),
-                      Opcao('link', 'Código longo (link)')
-                    ],
-                    valor: _modo,
-                    aoEscolher: (v) => setState(() => _modo = v),
                   ),
                   if (_funcao == 'mecanico')
                     CampoEscolha<String>(

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/armazem.dart';
@@ -170,8 +170,9 @@ class _VendaNovaPageState extends ConsumerState<VendaNovaPage> {
   Future<void> _concluir(Map<String, Json> pecas, List<Json> parametros,
       List<Json> contas) async {
     if (_itens.isEmpty) return avisar(context, 'Adicione ao menos uma peça.');
-    if (_restante != 0)
+    if (_restante != 0) {
       return avisar(context, 'Os pagamentos precisam somar o total da venda.');
+    }
     final aviso = avisoDesconto(parametros, 'venda.desconto_maximo_percentual',
         admin: _admin, bruto: _subtotal, desconto: _descontoCentavos);
     if (aviso != null) return avisar(context, aviso);

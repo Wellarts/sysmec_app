@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const _azul = Color(0xFF1E64B4);
 const _laranja = Color(0xFFE8871E);

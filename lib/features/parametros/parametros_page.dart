@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -71,8 +71,9 @@ class ParametrosPage extends ConsumerWidget {
     } on PostgrestException catch (e) {
       if (context.mounted) avisar(context, mensagemServidor(e));
     } catch (_) {
-      if (context.mounted)
+      if (context.mounted) {
         avisar(context, 'Sem conexão: alterar parâmetros exige internet.');
+      }
     }
   }
 

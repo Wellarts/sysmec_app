@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Cartão padrão do app: cantos bem arredondados, sem sombra, com toque opcional.
 class Cartao extends StatelessWidget {

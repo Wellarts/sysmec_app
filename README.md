@@ -4,7 +4,7 @@ Aplicativo único para celular e desktop, offline-first, que fala com o projeto
 **SysMec SP** do Supabase (região São Paulo). Esta primeira versão entrega:
 
 - **Login** (e-mail e senha) e **primeiro acesso**: criar a oficina (vira admin) ou
-  entrar com convite (código ou token do link).
+  entrar com convite (código).
 - **Perfil por função** (admin, atendente, mecânico): a tela inicial mostra só os
   módulos que a função pode usar. O perfil fica guardado no aparelho, então o app
   abre sem internet.
@@ -146,8 +146,6 @@ test/clientes_repository_test.dart
   no painel de pendências.
 - Se uma operação for rejeitada (`erro`), as seguintes do mesmo registro continuam na fila e
   podem falhar em cascata; use o painel para reenviar ou descartar na ordem.
-- Atributos específicos do veículo (cilindrada, aro, bateria) sincronizam, mas ainda não têm tela.
-- Convite por **link** (deep link) ainda não está ligado: o usuário cola o código ou o token.
 - Usuário desativado: o banco aceita o envio das pendências por 8 dias, mas o app ainda não chama
   essa função.
 - Assinaturas e planos (migração 009 do banco) ainda não têm tela no app.
@@ -158,4 +156,4 @@ test/clientes_repository_test.dart
 1. Rodar, corrigir o que o compilador apontar e testar o fluxo completo: cliente, veículo, OS,
    peça, venda, recebimento e comissão.
 2. Tela de plano e assinatura (depois de aplicar a migração 009 e publicar as funções de cobrança).
-3. Convite por link, tela dos atributos do veículo e impressão térmica.
+3. Impressão térmica.

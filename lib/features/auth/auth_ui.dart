@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/tema.dart';
@@ -308,19 +308,6 @@ String mensagemErroAuth(Object erro) {
   }
   if (erro is PostgrestException) return mensagemServidor(erro);
   return 'Não foi possível conectar. Verifique a internet.';
-}
-
-/// Aceita o código puro ou o link do convite e devolve só o código.
-String extrairCodigoConvite(String texto) {
-  final t = texto.trim();
-  final uri = Uri.tryParse(t);
-  if (uri != null && uri.hasScheme) {
-    final param = uri.queryParameters['codigo'] ?? uri.queryParameters['convite'];
-    if (param != null && param.isNotEmpty) return param.trim();
-    final partes = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-    if (partes.isNotEmpty) return partes.last.trim();
-  }
-  return t;
 }
 
 bool emailValido(String valor) =>

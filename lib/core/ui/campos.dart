@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/tema.dart';
@@ -51,8 +51,9 @@ class CampoTexto extends StatelessWidget {
         decoration: decoracaoCampo(context, rotulo, icone: icone, dica: dica),
         onChanged: aoMudar,
         validator: (v) {
-          if (obrigatorio && (v == null || v.trim().isEmpty))
+          if (obrigatorio && (v == null || v.trim().isEmpty)) {
             return 'Campo obrigatório';
+          }
           return validador?.call(v);
         },
       ),
@@ -125,8 +126,9 @@ class CampoQuantidade extends StatelessWidget {
       validador: (v) {
         if (v == null || v.trim().isEmpty) return null;
         final valor = comSinal ? lerNumeroComSinal(v) : lerQuantidade(v);
-        if (valor == null || (comSinal && valor == 0))
+        if (valor == null || (comSinal && valor == 0)) {
           return 'Quantidade inválida';
+        }
         return null;
       },
     );

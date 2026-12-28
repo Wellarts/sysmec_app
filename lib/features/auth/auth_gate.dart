@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../home/home_page.dart';
 import 'acesso_desativado_page.dart';
 import 'auth_providers.dart';
+import 'cadastro_situacao.dart';
 import 'login_page.dart';
 import 'onboarding_page.dart';
 import 'sair.dart';
@@ -15,7 +16,9 @@ class AuthGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sessao = ref.watch(sessionProvider);
-    if (sessao == null) return const LoginPage();
+    if (sessao == null || ref.watch(trocandoSenhaProvider)) {
+      return const LoginPage();
+    }
 
     // Desativado com outra tela aberta: fecha tudo, senão o aviso fica escondido.
     ref.listen(perfilProvider, (_, agora) {

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -6,11 +6,10 @@ import '../../core/providers.dart';
 import '../../core/util/erros.dart';
 import '../../core/ui/seletor.dart';
 import 'auth_providers.dart';
-import 'auth_ui.dart';
 import 'sair.dart';
 
 /// Primeiro acesso: o usuário já tem login, mas ainda não pertence a uma oficina.
-/// Ou cria a própria oficina (vira admin) ou entra com um convite (link ou código).
+/// Ou cria a própria oficina (vira admin) ou entra com o código de um convite.
 class OnboardingPage extends ConsumerStatefulWidget {
   const OnboardingPage({super.key});
 
@@ -68,16 +67,18 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       final client = ref.read(supabaseProvider);
       if (_criar) {
         final oficina = _oficina.text.trim();
-        if (oficina.isEmpty)
+        if (oficina.isEmpty) {
           throw const FormatException('Informe o nome da oficina.');
+        }
         await client.rpc('criar_oficina',
             params: {'p_nome': oficina, 'p_nome_usuario': nome});
       } else {
         final codigo = _codigo.text.trim();
-        if (codigo.isEmpty)
+        if (codigo.isEmpty) {
           throw const FormatException('Informe o código do convite.');
+        }
         await client.rpc('aceitar_convite',
-            params: {'p_codigo': extrairCodigoConvite(codigo), 'p_nome': nome});
+            params: {'p_codigo': codigo, 'p_nome': nome});
       }
       ref.invalidate(perfilProvider);
     } on FormatException catch (e) {
@@ -85,9 +86,10 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     } on PostgrestException catch (e) {
       if (mounted) setState(() => _mensagem = mensagemServidor(e));
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() =>
             _mensagem = 'Não foi possível conectar. Verifique a internet.');
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -161,7 +163,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                   TextField(
                     controller: _codigo,
                     decoration: const InputDecoration(
-                      labelText: 'Código ou link do convite',
+                      labelText: 'Código do convite',
                       border: OutlineInputBorder(),
                     ),
                   ),

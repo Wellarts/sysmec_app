@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/armazem.dart';
@@ -115,8 +115,9 @@ class _RecebimentosPageState extends ConsumerState<RecebimentosPage> {
     String origem(Json r) {
       if (avulso(r)) return r.strN('descricao') ?? 'Recebimento avulso';
       final os = ordens[r.strN('os_id') ?? ''];
-      if (os != null)
+      if (os != null) {
         return 'OS ${os.strN('numero') == null ? 'nova' : '#${os.str('numero')}'}';
+      }
       final v = vendas[r.strN('venda_id') ?? ''];
       return v == null ? 'Venda' : 'Venda ${identificadorVenda(v)}';
     }

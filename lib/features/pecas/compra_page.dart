@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -151,9 +151,10 @@ class _CompraPageState extends ConsumerState<CompraPage> {
     } on PostgrestException catch (e) {
       if (mounted) avisar(context, mensagemServidor(e));
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         avisar(context,
             'Sem conexão: a compra precisa ser registrada com internet.');
+      }
     } finally {
       if (mounted) setState(() => _salvando = false);
     }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/armazem.dart';
@@ -154,8 +154,9 @@ class _PecaFormPageState extends ConsumerState<PecaFormPage> {
       'quantidade': valor,
       'observacao': texto,
     });
-    if (mounted)
+    if (mounted) {
       avisar(context, 'Ajuste enviado. O saldo atualiza após a sincronização.');
+    }
   }
 
   /// Últimos movimentos da peça; o administrador desfaz ajustes lançados à mão.

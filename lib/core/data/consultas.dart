@@ -245,6 +245,61 @@ DocumentoComercial documentoDaOs({
   );
 }
 
+/// Recibo de um fechamento de comissões; [origem] descreve a OS ou a venda.
+ReciboComissao reciboDaComissao({
+  required Json fechamento,
+  required List<Json> comissoes,
+  required Json? oficina,
+  required String beneficiario,
+  required String Function(Json comissao) origem,
+}) {
+  final cab = dadosOficina(oficina);
+  final itens = comissoes
+      .where((c) =>
+          c['deleted_at'] == null &&
+          c.strN('fechamento_id') == fechamento.str('id'))
+      .toList()
+    ..sort((a, b) => a.str('competencia').compareTo(b.str('competencia')));
+
+  String calculo(Json c) {
+    final percentual = c.decimal('percentual');
+    final fixo = c.inteiro('fixo_centavos');
+    final base = c.inteiro('base_centavos');
+    // Com comissão por recebimento, a base é a do item inteiro e o valor é só
+    // a parte recebida. A folga de 1 centavo é do arredondamento.
+    final cheio = (base * percentual / 100).round();
+    final parcial = (c.inteiro('valor_centavos') - fixo - cheio).abs() > 1;
+    return [
+      if (percentual != 0)
+        '${formatarPercentual(percentual)} de ${formatarMoeda(base)}'
+            '${parcial ? ' (parte recebida)' : ''}',
+      if (fixo != 0) '${formatarMoeda(fixo)} fixo',
+    ].join(' + ');
+  }
+
+  return ReciboComissao(
+    oficina: cab.nome,
+    documentoOficina: cab.documento,
+    telefoneOficina: cab.telefone,
+    enderecoOficina: cab.endereco,
+    beneficiario: beneficiario,
+    inicio: formatarDataIso(fechamento.strN('periodo_inicio')),
+    fim: formatarDataIso(fechamento.strN('periodo_fim')),
+    pagoEm: formatarDataIso(fechamento.strN('pago_em')),
+    itens: [
+      for (final c in itens)
+        ItemRecibo(
+          descricao: '${origem(c)}'
+              '${c.str('tipo_registro') == 'estorno' ? ' (estorno)' : ''}',
+          data: formatarDataIso(c.strN('competencia')),
+          calculo: calculo(c),
+          valorCentavos: c.inteiro('valor_centavos'),
+        ),
+    ],
+    totalCentavos: fechamento.inteiro('total_centavos'),
+  );
+}
+
 /// Outro veículo com a mesma placa, quadro ou número de série (sem contar
 /// maiúsculas, espaços e traços); null se não há.
 Json? veiculoComIdentificador(List<Json> veiculos, String identificador,

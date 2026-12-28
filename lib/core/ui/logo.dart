@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Logo do SysMec (engrenagem com raio). Azul no tema claro e dourado no escuro.
 class LogoSysMec extends StatelessWidget {

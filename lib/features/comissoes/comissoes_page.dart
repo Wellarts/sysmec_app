@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -12,6 +12,7 @@ import '../../core/ui/campos.dart';
 import '../../core/ui/desfazer.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/conta.dart';
+import '../../core/ui/documento_pdf.dart';
 import '../../core/ui/selecionar.dart';
 import '../../core/util/calculos.dart';
 import '../../core/util/erros.dart';
@@ -47,8 +48,9 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
     } on PostgrestException catch (e) {
       if (mounted) avisar(context, mensagemServidor(e));
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         avisar(context, 'Sem conexão: esta ação precisa de internet.');
+      }
     } finally {
       if (mounted) setState(() => _ocupado = false);
     }
@@ -80,23 +82,16 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
     if (feito && mounted) setState(_selecionadas.clear);
   }
 
-  Future<void> _reabrirFechamento(List<Json> todos,
-      Map<String, Json> mecanicos, Map<String, Json> usuarios) async {
+  Future<Json?> _escolherFechamento(String titulo, String seVazio,
+      List<Json> todos, String Function(Json) nome) async {
     final fechamentos = [...todos]
       ..sort((a, b) => b.str('periodo_fim').compareTo(a.str('periodo_fim')));
     if (fechamentos.isEmpty) {
-      avisar(context, 'Não há fechamentos para reabrir.');
-      return;
+      avisar(context, seVazio);
+      return null;
     }
-    String nome(Json f) {
-      final m = f.strN('beneficiario_mecanico_id');
-      if (m != null) return mecanicos[m]?.str('nome') ?? 'Mecânico';
-      return usuarios[f.strN('beneficiario_usuario_id') ?? '']?.str('nome') ??
-          'Usuário';
-    }
-
     final id = await escolher<String>(context,
-        titulo: 'Reabrir qual fechamento?',
+        titulo: titulo,
         opcoes: [
           for (final f in fechamentos)
             Opcao<String>(
@@ -104,7 +99,60 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
                 '${nome(f)} · ${formatarDataIso(f.strN('periodo_inicio'))} a ${formatarDataIso(f.strN('periodo_fim'))}',
                 formatarMoeda(f.inteiro('total_centavos'))),
         ]);
-    if (id == null || !mounted) return;
+    return fechamentos.where((f) => f.str('id') == id).firstOrNull;
+  }
+
+  Future<void> _recibo(List<Json> fechamentos, List<Json> comissoes,
+      Json? oficina, String Function(Json) nome, String Function(Json) origem) async {
+    final f = await _escolherFechamento('Recibo de qual fechamento?',
+        'Não há fechamentos pagos.', fechamentos, nome);
+    if (f == null || !mounted) return;
+    final recibo = reciboDaComissao(
+        fechamento: f,
+        comissoes: comissoes,
+        oficina: oficina,
+        beneficiario: nome(f),
+        origem: origem);
+    if (!recibo.completo) {
+      avisar(context,
+          'As comissões deste fechamento ainda não chegaram todas. Sincronize e tente de novo.');
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogo) => AlertDialog(
+        title: const Text('Recibo de comissão'),
+        actionsOverflowButtonSpacing: 8,
+        content: Text('${recibo.beneficiario}\n'
+            '${recibo.inicio} a ${recibo.fim}\n'
+            '${recibo.itens.length} ${recibo.itens.length == 1 ? 'item' : 'itens'} · '
+            '${formatarMoeda(recibo.totalCentavos)}'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogo),
+              child: const Text('Voltar')),
+          FilledButton.tonalIcon(
+            onPressed: () => imprimirPdf(
+                dialogo, recibo.nomeArquivo, () => gerarPdfRecibo(recibo)),
+            icon: const Icon(Icons.print_outlined),
+            label: const Text('Imprimir'),
+          ),
+          FilledButton.tonalIcon(
+            onPressed: () => compartilharPdf(
+                dialogo, recibo.nomeArquivo, () => gerarPdfRecibo(recibo)),
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            label: const Text('PDF'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _reabrirFechamento(
+      List<Json> fechamentos, String Function(Json) nome) async {
+    final f = await _escolherFechamento('Reabrir qual fechamento?',
+        'Não há fechamentos para reabrir.', fechamentos, nome);
+    if (f == null || !mounted) return;
     await desfazerOperacao(context, ref,
         titulo: 'Reabrir o fechamento?',
         mensagem:
@@ -112,7 +160,7 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
             'As comissões voltam para aprovadas.',
         confirmacao: 'Reabrir',
         rpc: 'reabrir_fechamento_comissao',
-        params: {'p_fech': id},
+        params: {'p_fech': f.str('id')},
         sucesso: 'Fechamento reaberto.');
   }
 
@@ -125,10 +173,12 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
     for (final c in prontas) {
       final m = c.strN('beneficiario_mecanico_id');
       final u = c.strN('beneficiario_usuario_id');
-      if (m != null)
+      if (m != null) {
         beneficiarios['m:$m'] = mecanicos[m]?.str('nome') ?? 'Mecânico';
-      if (u != null)
+      }
+      if (u != null) {
         beneficiarios['u:$u'] = usuarios[u]?.str('nome') ?? 'Usuário';
+      }
     }
     if (beneficiarios.isEmpty) {
       avisar(context, 'Não há comissões aprovadas para fechar.');
@@ -173,6 +223,7 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
     // está carregando e viria vazia.
     final fechamentos =
         _admin ? lerTabela(ref, 'fechamentos_comissao') : const <Json>[];
+    final oficina = lerOficina(ref);
     final contas = _admin
         ? contasAtivas(lerTabela(ref, 'contas_financeiras'))
         : const <Json>[];
@@ -195,8 +246,9 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
 
     String origem(Json c) {
       final os = ordens[c.strN('os_id') ?? ''];
-      if (os != null)
+      if (os != null) {
         return 'OS ${os.strN('numero') == null ? 'nova' : '#${os.str('numero')}'}';
+      }
       final v = vendas[c.strN('venda_id') ?? ''];
       return v == null ? 'Venda' : 'Venda ${identificadorVenda(v)}';
     }
@@ -277,15 +329,24 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
                             'Desaprovar selecionadas (${_selecionadas.length})'),
                       ),
                     ],
-                    if (_status == 'paga')
+                    if (_status == 'paga') ...[
+                      FilledButton.tonalIcon(
+                        onPressed: _ocupado
+                            ? null
+                            : () => _recibo(fechamentos, todas, oficina,
+                                beneficiario, origem),
+                        icon: const Icon(Icons.receipt_long_outlined),
+                        label: const Text('Recibo'),
+                      ),
                       OutlinedButton.icon(
                         onPressed: _ocupado
                             ? null
-                            : () => _reabrirFechamento(
-                                fechamentos, mecanicos, usuarios),
+                            : () =>
+                                _reabrirFechamento(fechamentos, beneficiario),
                         icon: const Icon(Icons.undo),
                         label: const Text('Reabrir um fechamento'),
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -309,8 +370,9 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
                           padding: const EdgeInsets.all(12),
                           onTap: selecionavel
                               ? () => setState(() {
-                                    if (!_selecionadas.add(id))
+                                    if (!_selecionadas.add(id)) {
                                       _selecionadas.remove(id);
+                                    }
                                   })
                               : null,
                           child: Row(

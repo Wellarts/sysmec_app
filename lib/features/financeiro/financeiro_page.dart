@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/tema.dart';
@@ -349,8 +349,9 @@ class _FechamentoTabState extends ConsumerState<_FechamentoTab> {
                     'saldo_sistema_centavos': saldoSistema,
                   });
                   _contado.clear();
-                  if (context.mounted)
+                  if (context.mounted) {
                     avisar(context, 'Fechamento registrado.');
+                  }
                 },
           child: const Text('Registrar fechamento'),
         ),

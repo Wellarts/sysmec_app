@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -11,38 +11,42 @@ import '../util/documentos.dart';
 import '../util/formatos.dart';
 import 'campos.dart';
 
+pw.Widget _celula(String texto,
+    {bool negrito = false, pw.TextAlign alinhamento = pw.TextAlign.left}) {
+  return pw.Padding(
+    padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+    child: pw.Text(
+      texto,
+      textAlign: alinhamento,
+      style: pw.TextStyle(
+          fontSize: 10,
+          fontWeight: negrito ? pw.FontWeight.bold : pw.FontWeight.normal),
+    ),
+  );
+}
+
+List<pw.Widget> _cabecalho(
+        String oficina, String? documento, String? telefone, String? endereco) =>
+    [
+      pw.Text(oficina,
+          style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+      for (final linha in [documento, telefone, endereco])
+        if (linha != null)
+          pw.Text(linha, style: const pw.TextStyle(fontSize: 10)),
+      pw.Divider(),
+    ];
+
 /// Gera o PDF (A4) de um comprovante ou orçamento.
 Future<Uint8List> gerarPdf(DocumentoComercial d) async {
   final doc = pw.Document();
-
-  pw.Widget celula(String texto,
-      {bool negrito = false, pw.TextAlign alinhamento = pw.TextAlign.left}) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 4),
-      child: pw.Text(
-        texto,
-        textAlign: alinhamento,
-        style: pw.TextStyle(
-            fontSize: 10,
-            fontWeight: negrito ? pw.FontWeight.bold : pw.FontWeight.normal),
-      ),
-    );
-  }
 
   doc.addPage(
     pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(32),
       build: (ctx) => [
-        pw.Text(d.oficina,
-            style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
-        if (d.documentoOficina != null)
-          pw.Text(d.documentoOficina!, style: const pw.TextStyle(fontSize: 10)),
-        if (d.telefoneOficina != null)
-          pw.Text(d.telefoneOficina!, style: const pw.TextStyle(fontSize: 10)),
-        if (d.enderecoOficina != null)
-          pw.Text(d.enderecoOficina!, style: const pw.TextStyle(fontSize: 10)),
-        pw.Divider(),
+        ..._cabecalho(d.oficina, d.documentoOficina, d.telefoneOficina,
+            d.enderecoOficina),
         pw.Text('${d.titulo} ${d.identificador}',
             style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
         pw.Text('Data: ${formatarDataHora(d.data)}',
@@ -69,22 +73,22 @@ Future<Uint8List> gerarPdf(DocumentoComercial d) async {
             pw.TableRow(
               decoration: const pw.BoxDecoration(color: PdfColors.grey200),
               children: [
-                celula('Descrição', negrito: true),
-                celula('Qtd', negrito: true, alinhamento: pw.TextAlign.right),
-                celula('Unitário',
+                _celula('Descrição', negrito: true),
+                _celula('Qtd', negrito: true, alinhamento: pw.TextAlign.right),
+                _celula('Unitário',
                     negrito: true, alinhamento: pw.TextAlign.right),
-                celula('Total', negrito: true, alinhamento: pw.TextAlign.right),
+                _celula('Total', negrito: true, alinhamento: pw.TextAlign.right),
               ],
             ),
             for (final l in d.linhas)
               pw.TableRow(
                 children: [
-                  celula(l.descricao),
-                  celula(formatarQuantidade(l.quantidade),
+                  _celula(l.descricao),
+                  _celula(formatarQuantidade(l.quantidade),
                       alinhamento: pw.TextAlign.right),
-                  celula(formatarMoeda(l.unitarioCentavos),
+                  _celula(formatarMoeda(l.unitarioCentavos),
                       alinhamento: pw.TextAlign.right),
-                  celula(formatarMoeda(l.totalCentavos),
+                  _celula(formatarMoeda(l.totalCentavos),
                       alinhamento: pw.TextAlign.right),
                 ],
               ),
@@ -140,6 +144,105 @@ Future<Uint8List> gerarPdf(DocumentoComercial d) async {
   return doc.save();
 }
 
+/// Gera o PDF (A4) do recibo de comissões, com espaço para a assinatura.
+Future<Uint8List> gerarPdfRecibo(ReciboComissao r) async {
+  final doc = pw.Document();
+  const direita = pw.TextAlign.right;
+  doc.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(32),
+      build: (_) => [
+        ..._cabecalho(r.oficina, r.documentoOficina, r.telefoneOficina,
+            r.enderecoOficina),
+        pw.Text('Recibo de comissão',
+            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+        for (final linha in [
+          'Beneficiário: ${r.beneficiario}',
+          'Período: ${r.inicio} a ${r.fim}',
+          'Pago em: ${r.pagoEm}',
+        ])
+          pw.Text(linha, style: const pw.TextStyle(fontSize: 10)),
+        pw.SizedBox(height: 12),
+        pw.Table(
+          border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+          columnWidths: {
+            0: const pw.FlexColumnWidth(3),
+            1: const pw.FlexColumnWidth(1.6),
+            2: const pw.FlexColumnWidth(3.4),
+            3: const pw.FlexColumnWidth(2),
+          },
+          children: [
+            pw.TableRow(
+              repeat: true,
+              decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+              children: [
+                _celula('Origem', negrito: true),
+                _celula('Data', negrito: true),
+                _celula('Cálculo', negrito: true),
+                _celula('Comissão', negrito: true, alinhamento: direita),
+              ],
+            ),
+            for (final i in r.itens)
+              pw.TableRow(
+                children: [
+                  _celula(i.descricao),
+                  _celula(i.data),
+                  _celula(i.calculo),
+                  _celula(formatarMoeda(i.valorCentavos),
+                      alinhamento: direita),
+                ],
+              ),
+          ],
+        ),
+        pw.SizedBox(height: 8),
+        pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text('Total: ${formatarMoeda(r.totalCentavos)}',
+              style:
+                  pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+        ),
+        pw.SizedBox(height: 16),
+        pw.Text(
+            'Recebi de ${r.oficina} o valor de ${formatarMoeda(r.totalCentavos)}, '
+            'referente às comissões acima.',
+            style: const pw.TextStyle(fontSize: 10)),
+        pw.SizedBox(height: 48),
+        pw.Container(width: 240, height: 0.5, color: PdfColors.black),
+        pw.SizedBox(height: 4),
+        pw.Text(r.beneficiario, style: const pw.TextStyle(fontSize: 10)),
+      ],
+    ),
+  );
+  return doc.save();
+}
+
+/// Abre a impressão do PDF; avisa se não der.
+Future<void> imprimirPdf(BuildContext context, String nome,
+    Future<Uint8List> Function() gerar) async {
+  try {
+    await Printing.layoutPdf(name: nome, onLayout: (_) => gerar());
+  } catch (_) {
+    if (context.mounted) {
+      avisar(context,
+          'Não foi possível imprimir. Confira a impressora e tente de novo.');
+    }
+  }
+}
+
+/// Compartilha ou salva o PDF; avisa se não der.
+Future<void> compartilharPdf(BuildContext context, String nome,
+    Future<Uint8List> Function() gerar) async {
+  try {
+    await Printing.sharePdf(bytes: await gerar(), filename: nome);
+  } catch (_) {
+    if (context.mounted) {
+      avisar(context,
+          'Não foi possível gerar ou compartilhar o PDF. Tente de novo.');
+    }
+  }
+}
+
 /// Abre o WhatsApp com a mensagem pronta. Sem telefone, o usuário escolhe o contato.
 Future<bool> abrirWhatsapp({String? telefone, required String texto}) {
   var numero = (telefone ?? '').replaceAll(RegExp(r'\D'), '');
@@ -166,32 +269,14 @@ class BotoesDocumento extends StatelessWidget {
       runSpacing: 8,
       children: [
         FilledButton.tonalIcon(
-          onPressed: () async {
-            try {
-              await Printing.layoutPdf(
-                name: documento.nomeArquivo,
-                onLayout: (_) => gerarPdf(documento),
-              );
-            } catch (_) {
-              if (context.mounted)
-                avisar(context, 'Não foi possível imprimir. Confira a impressora e tente de novo.');
-            }
-          },
+          onPressed: () => imprimirPdf(
+              context, documento.nomeArquivo, () => gerarPdf(documento)),
           icon: const Icon(Icons.print_outlined),
           label: const Text('Imprimir'),
         ),
         FilledButton.tonalIcon(
-          onPressed: () async {
-            try {
-              await Printing.sharePdf(
-                bytes: await gerarPdf(documento),
-                filename: documento.nomeArquivo,
-              );
-            } catch (_) {
-              if (context.mounted)
-                avisar(context, 'Não foi possível gerar ou compartilhar o PDF. Tente de novo.');
-            }
-          },
+          onPressed: () => compartilharPdf(
+              context, documento.nomeArquivo, () => gerarPdf(documento)),
           icon: const Icon(Icons.picture_as_pdf_outlined),
           label: const Text('PDF'),
         ),
@@ -199,8 +284,9 @@ class BotoesDocumento extends StatelessWidget {
           onPressed: () async {
             final ok = await abrirWhatsapp(
                 telefone: telefoneCliente, texto: documento.textoWhatsapp());
-            if (!ok && context.mounted)
+            if (!ok && context.mounted) {
               avisar(context, 'Não foi possível abrir o WhatsApp.');
+            }
           },
           icon: const Icon(Icons.send),
           label: const Text('WhatsApp'),
