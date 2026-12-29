@@ -314,12 +314,16 @@ class _ConviteSheet extends ConsumerStatefulWidget {
 }
 
 class _ConviteSheetState extends ConsumerState<_ConviteSheet> {
+  final _form = GlobalKey<FormState>();
   String _funcao = 'atendente';
   String? _mecanicoId;
   bool _salvando = false;
   String? _codigo;
 
   Future<void> _criar() async {
+    // Sem o vínculo, o mecânico entra mas não vê as OS nem as comissões dele,
+    // e não há como vincular depois.
+    if (!_form.currentState!.validate()) return;
     setState(() => _salvando = true);
     try {
       final linha = await ref
@@ -352,6 +356,7 @@ class _ConviteSheetState extends ConsumerState<_ConviteSheet> {
     final mecanicos = lerTabela(ref, 'mecanicos')
         .where((m) => m.strN('usuario_id') == null && m.flag('ativo'))
         .toList();
+    final semMecanico = _funcao == 'mecanico' && mecanicos.isEmpty;
     final texto = Theme.of(context).textTheme;
 
     return Padding(
@@ -382,49 +387,60 @@ class _ConviteSheetState extends ConsumerState<_ConviteSheet> {
                   FilledButton.icon(
                     onPressed: () => abrirWhatsapp(
                       texto:
-                          'Convite para o SysMec: instale o app, crie sua conta e, na primeira tela, '
-                          'escolha "Tenho um convite" e informe o código:\n$_codigo',
+                          'Convite para o SysMec: instale o app, toque em "Criar conta", '
+                          'escolha "Tenho convite" e informe o código:\n$_codigo',
                     ),
                     icon: const Icon(Icons.send),
                     label: const Text('Enviar por WhatsApp'),
                   ),
                 ],
               )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('Novo convite', style: texto.titleLarge),
-                  const SizedBox(height: 12),
-                  CampoEscolha<String>(
-                    rotulo: 'Função',
-                    opcoes: [
-                      for (final e in rotulosFuncao.entries)
-                        Opcao(e.key, e.value)
-                    ],
-                    valor: _funcao,
-                    aoEscolher: (v) => setState(() => _funcao = v),
-                  ),
-                  if (_funcao == 'mecanico')
+            : Form(
+                key: _form,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Novo convite', style: texto.titleLarge),
+                    const SizedBox(height: 12),
                     CampoEscolha<String>(
-                      rotulo: 'Vincular a um mecânico cadastrado (opcional)',
+                      rotulo: 'Função',
                       opcoes: [
-                        for (final m in mecanicos)
-                          Opcao<String>(m.str('id'), m.str('nome'))
+                        for (final e in rotulosFuncao.entries)
+                          Opcao(e.key, e.value)
                       ],
-                      valor: _mecanicoId,
-                      aoEscolher: (v) => setState(() => _mecanicoId = v),
-                      aoLimpar: () => setState(() => _mecanicoId = null),
+                      valor: _funcao,
+                      aoEscolher: (v) => setState(() => _funcao = v),
                     ),
-                  FilledButton(
-                    onPressed: _salvando ? null : _criar,
-                    child: _salvando
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('Criar convite'),
-                  ),
-                ],
+                    if (semMecanico)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 12),
+                        child: Text(
+                            'Não há mecânico ativo sem acesso ao app. Cadastre '
+                            'o mecânico na aba Mecânicos antes de convidar.'),
+                      )
+                    else if (_funcao == 'mecanico')
+                      CampoEscolha<String>(
+                        rotulo: 'Mecânico que vai usar este convite',
+                        opcoes: [
+                          for (final m in mecanicos)
+                            Opcao<String>(m.str('id'), m.str('nome'))
+                        ],
+                        valor: _mecanicoId,
+                        obrigatorio: true,
+                        aoEscolher: (v) => setState(() => _mecanicoId = v),
+                        aoLimpar: () => setState(() => _mecanicoId = null),
+                      ),
+                    FilledButton(
+                      onPressed: _salvando || semMecanico ? null : _criar,
+                      child: _salvando
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Text('Criar convite'),
+                    ),
+                  ],
+                ),
               ),
       ),
     );

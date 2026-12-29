@@ -172,6 +172,8 @@ class CampoEscolha<T> extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: FormField<T>(
+        // Escolha nova recomeça o campo e apaga o aviso de erro anterior.
+        key: ValueKey(valor),
         validator: (_) =>
             (obrigatorio && valor == null) ? 'Selecione uma opção' : null,
         builder: (estado) => InkWell(
