@@ -1,5 +1,7 @@
 // Regras de cálculo e vocabulário do domínio (sem dependência de Flutter).
 
+import 'json.dart';
+
 int milesimos(double quantidade) => (quantidade * 1000).round();
 
 /// Mesma conta do banco: round(quantidade * preço) - desconto, com quantidade em
@@ -114,6 +116,22 @@ List<String> proximosStatusOs(String atual, String funcao,
     return todos.where((s) => !_proibidosAoMecanico.contains(s)).toList();
   }
   return todos;
+}
+
+/// O que falta para aprovar o orçamento, ou null se já pode. Precisa do laudo
+/// salvo e de pelo menos uma peça ou serviço. O banco confere de novo.
+String? faltaParaAprovar(Json os, Iterable<Json> itens) {
+  final semLaudo = os.str('laudo').trim().isEmpty;
+  final semItem = !itens
+      .any((i) => i.str('os_id') == os.str('id') && i['deleted_at'] == null);
+  return switch ((semLaudo, semItem)) {
+    (true, true) => 'Preencha e salve o laudo e inclua pelo menos uma peça '
+        'ou serviço antes de aprovar o orçamento.',
+    (true, false) => 'Preencha e salve o laudo antes de aprovar o orçamento.',
+    (false, true) =>
+      'Inclua pelo menos uma peça ou serviço antes de aprovar o orçamento.',
+    (false, false) => null,
+  };
 }
 
 bool osEncerrada(String status) =>

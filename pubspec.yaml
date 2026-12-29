@@ -1,7 +1,7 @@
 name: sysmec
 description: SysMec - gestão para oficinas mecânicas (carros, motos, bicicletas e elétricos).
 publish_to: "none"
-version: 0.4.0+4
+version: 0.4.1+5
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

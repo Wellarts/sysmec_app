@@ -42,7 +42,8 @@ class OsDetalhePage extends ConsumerWidget {
 
   Future<void> _mudarStatus(
       BuildContext context, WidgetRef ref, String atual, String novo,
-      {DateTime? validade, String? checklistPendente}) async {
+      {DateTime? validade, String? checklistPendente, String? falta}) async {
+    if (falta != null) return avisar(context, falta);
     if (checklistPendente != null) {
       avisar(
           context,
@@ -98,10 +99,8 @@ class OsDetalhePage extends ConsumerWidget {
     final ok = await confirmar(context,
         titulo: titulo, mensagem: mensagem, confirmacao: botao);
     if (!ok) return;
-    await ref
-        .read(armazemProvider)
-        .atualizar(
-            'ordens_servico', osId, mudancaDeSituacaoOs(novo, DateTime.now()));
+    await ref.read(armazemProvider).atualizar(
+        'ordens_servico', osId, mudancaDeSituacaoOs(novo, DateTime.now()));
     if (context.mounted) avisar(context, 'OS atualizada.');
   }
 
@@ -303,7 +302,10 @@ class OsDetalhePage extends ConsumerWidget {
                               onPressed: () => _mudarStatus(
                                   context, ref, status, p,
                                   validade: validade,
-                                  checklistPendente: pendente(p)),
+                                  checklistPendente: pendente(p),
+                                  falta: p == 'aprovada'
+                                      ? faltaParaAprovar(os, itens)
+                                      : null),
                               child: Text(_rotuloAcao(status, p)),
                             ),
                   ],

@@ -23,7 +23,7 @@ Todos funcionam offline (leem do banco local e gravam numa fila que sincroniza d
 |---|---|---|
 | Clientes | todos (mecânico só cadastra) | lista, busca, cadastro, edição, exclusão lógica |
 | Veículos | todos (mecânico só cadastra) | carro, moto, bicicleta e elétrico; cliente, placa ou quadro, medidor |
-| Ordens de serviço | todos (mecânico vê as suas) | abrir, lançar serviços e peças, desconto, laudo, checklist de entrada (por tipo de veículo) e de saída, foto dos problemas, andamento por função, recebimentos, orçamento em PDF ou WhatsApp |
+| Ordens de serviço | todos (mecânico vê as suas) | abrir, lançar serviços e peças, desconto, laudo, checklist de entrada (por tipo de veículo) e de saída, foto dos problemas, aprovação só com laudo e pelo menos uma peça ou serviço, andamento por função, recebimentos, orçamento em PDF ou WhatsApp |
 | Peças e estoque | todos (mecânico só consulta) | cadastro, busca por código de barras (câmera do celular ou leitor USB), saldo disponível, estoque baixo, ajuste de estoque, fornecedores; **registrar compra (admin, online)** |
 | Vendas de balcão | admin e atendente | carrinho, cliente opcional, desconto, pagamento dividido, comprovante (imprimir, PDF, WhatsApp), cancelamento e devolução |
 | Recebimentos | admin e atendente | contas a receber (fiado, boleto), baixa e estorno (admin) |
