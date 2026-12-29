@@ -93,7 +93,7 @@ class InicioPage extends ConsumerWidget {
                               ?.copyWith(color: esquema.onSurfaceVariant)),
                       Text('$primeiroNome!',
                           style: texto.headlineMedium
-                              ?.copyWith(fontWeight: FontWeight.w700)),
+                              ?.copyWith(fontWeight: FontWeight.w600)),
                     ],
                   ),
                 ),
@@ -130,7 +130,7 @@ class InicioPage extends ConsumerWidget {
                         Text(tituloResumo,
                             style: texto.titleLarge?.copyWith(
                                 color: esquema.onPrimary,
-                                fontWeight: FontWeight.w700)),
+                                fontWeight: FontWeight.w600)),
                         const SizedBox(height: 6),
                         Text(subtituloResumo,
                             style: texto.bodyMedium
@@ -179,7 +179,7 @@ class InicioPage extends ConsumerWidget {
             // Módulos
             Text('Módulos',
                 style:
-                    texto.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                    texto.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
             const SizedBox(height: 12),
             LayoutBuilder(builder: (context, restricoes) {
               final colunas = (restricoes.maxWidth / 112).floor().clamp(3, 14);
@@ -234,7 +234,7 @@ class InicioPage extends ConsumerWidget {
               const SizedBox(height: 20),
               Text('Movimento do dia',
                   style:
-                      texto.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                      texto.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
               const SizedBox(height: 12),
               MovimentoDoDia(
                 perfil: perfil,
@@ -286,7 +286,7 @@ class _Indicador extends StatelessWidget {
               children: [
                 Text(valor,
                     style: texto.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w700)),
+                        ?.copyWith(fontWeight: FontWeight.w600)),
                 Text(rotulo,
                     style: texto.bodySmall
                         ?.copyWith(color: esquema.onSurfaceVariant)),

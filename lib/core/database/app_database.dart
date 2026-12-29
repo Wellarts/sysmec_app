@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
+import 'package:path_provider/path_provider.dart';
 
 import '../util/json.dart';
 
@@ -85,9 +87,26 @@ class Fotos extends Table {
   Set<Column> get primaryKey => {caminho};
 }
 
+/// No computador, a pasta padrão do Drift é a Documentos do usuário, onde o
+/// arquivo pode ser apagado sem querer: ali os dados vão para a pasta interna do
+/// app. No celular a pasta padrão já é interna e não pode mudar, senão quem
+/// atualizar perde o que ainda não foi enviado.
+bool dadosNaPastaInterna(TargetPlatform plataforma) => switch (plataforma) {
+      TargetPlatform.windows || TargetPlatform.linux => true,
+      _ => false,
+    };
+
 @DriftDatabase(tables: [Clientes, Registros, SyncOutbox, SyncEstado, Fotos])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(driftDatabase(name: 'sysmec'));
+  AppDatabase()
+      : super(driftDatabase(
+          name: 'sysmec',
+          native: DriftNativeOptions(
+            databaseDirectory: dadosNaPastaInterna(defaultTargetPlatform)
+                ? getApplicationSupportDirectory
+                : getApplicationDocumentsDirectory,
+          ),
+        ));
 
   AppDatabase.forTesting(super.e);
 

@@ -332,7 +332,7 @@ class _Linha extends StatelessWidget {
         ? Theme.of(context)
             .textTheme
             .titleMedium
-            ?.copyWith(fontWeight: FontWeight.w700)
+            ?.copyWith(fontWeight: FontWeight.w600)
         : Theme.of(context).textTheme.bodyMedium;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),

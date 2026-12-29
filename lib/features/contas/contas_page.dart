@@ -86,7 +86,7 @@ class _ContasPageState extends ConsumerState<ContasPage> {
                   Text('Total nas contas', style: texto.bodySmall),
                   Text(formatarMoeda(total),
                       style: texto.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w700)),
+                          ?.copyWith(fontWeight: FontWeight.w600)),
                 ],
               ),
             ),
@@ -130,7 +130,7 @@ class _ContasPageState extends ConsumerState<ContasPage> {
                   ),
                   Text(formatarMoeda(saldos[c.str('id')] ?? 0),
                       style: texto.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: (saldos[c.str('id')] ?? 0) < 0
                               ? esquema.error
                               : null)),

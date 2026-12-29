@@ -117,7 +117,7 @@ class CartaoDoDia extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(formatarMoeda(resumo.hoje),
                 style:
-                    texto.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    texto.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
           ),
           Text('$explicacao · $n ${n == 1 ? 'lançamento' : 'lançamentos'} hoje',
               style: suave),
@@ -189,7 +189,7 @@ class _Barras extends StatelessWidget {
                       color: i == ultimo
                           ? esquema.onSurface
                           : esquema.onSurfaceVariant,
-                      fontWeight: i == ultimo ? FontWeight.w700 : null,
+                      fontWeight: i == ultimo ? FontWeight.w600 : null,
                     ),
                   ),
                 ],

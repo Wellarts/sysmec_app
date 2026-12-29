@@ -1,5 +1,36 @@
 import 'package:material_ui/material_ui.dart';
 
+const _fonte = 'Inter';
+
+/// Letra do app: tamanhos um pouco menores que os do Material e no máximo
+/// seminegrito, para a tela não pesar.
+const _letras = TextTheme(
+  headlineLarge:
+      TextStyle(fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: -0.4),
+  headlineMedium:
+      TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3),
+  headlineSmall:
+      TextStyle(fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -0.2),
+  titleLarge:
+      TextStyle(fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: -0.1),
+  titleMedium:
+      TextStyle(fontSize: 15, fontWeight: FontWeight.w500, letterSpacing: 0),
+  titleSmall:
+      TextStyle(fontSize: 14, fontWeight: FontWeight.w500, letterSpacing: 0),
+  bodyLarge: TextStyle(fontSize: 15, letterSpacing: 0),
+  bodyMedium: TextStyle(fontSize: 14, letterSpacing: 0),
+  bodySmall: TextStyle(fontSize: 12, letterSpacing: 0),
+  labelLarge:
+      TextStyle(fontSize: 14, fontWeight: FontWeight.w500, letterSpacing: 0),
+  labelMedium: TextStyle(fontSize: 12, letterSpacing: 0),
+  labelSmall: TextStyle(fontSize: 11, letterSpacing: 0),
+);
+
+/// Verde dos valores que entram: escuro no tema claro e claro no tema escuro.
+Color corEntrada(Brightness brilho) => brilho == Brightness.dark
+    ? const Color(0xFF86EFAC)
+    : const Color(0xFF14532D);
+
 const _azul = Color(0xFF1E64B4);
 const _laranja = Color(0xFFE8871E);
 
@@ -66,6 +97,8 @@ ThemeData construirTema(Brightness brilho) {
 
   return ThemeData(
     useMaterial3: true,
+    fontFamily: _fonte,
+    textTheme: _letras,
     colorScheme: esquema,
     scaffoldBackgroundColor: esquema.surface,
     canvasColor: esquema.surface,
@@ -80,8 +113,8 @@ ThemeData construirTema(Brightness brilho) {
     ),
     // Letra menor: as datas em português não cabem no tamanho padrão.
     datePickerTheme: const DatePickerThemeData(
-      headerHeadlineStyle: TextStyle(fontSize: 22),
-      headerHelpStyle: TextStyle(fontSize: 12),
+      headerHeadlineStyle: TextStyle(fontFamily: _fonte, fontSize: 22),
+      headerHelpStyle: TextStyle(fontFamily: _fonte, fontSize: 12),
     ),
     listTileTheme: ListTileThemeData(iconColor: esquema.primary),
     iconButtonTheme: IconButtonThemeData(
@@ -99,17 +132,17 @@ ThemeData construirTema(Brightness brilho) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 52),
+        minimumSize: const Size(0, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        textStyle: _letras.labelLarge?.copyWith(fontFamily: _fonte),
       ),
     ),
     // Mesma altura e cantos do botão preenchido: os dois aparecem lado a lado.
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 52),
+        minimumSize: const Size(0, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        textStyle: _letras.labelLarge?.copyWith(fontFamily: _fonte),
       ),
     ),
   );

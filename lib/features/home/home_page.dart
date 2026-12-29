@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -21,6 +23,11 @@ class _Destino {
   final IconData icone;
   final String rotulo;
 }
+
+/// Largura do menu lateral aberto. Acompanha o tamanho da letra do computador,
+/// para não cortar os nomes, sem passar de 40% da janela.
+double larguraMenuAberto(TextScaler letra, double janela) =>
+    (88 + letra.scale(156)).clamp(244.0, math.max(244.0, janela * 0.4));
 
 /// Estrutura principal do app, adaptada ao tamanho da tela:
 ///  * telas largas (desktop/tablet): menu lateral que o usuário recolhe ou expande;
@@ -140,7 +147,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       title: FittedBox(
         fit: BoxFit.scaleDown,
         child: Text(titulo,
-            style: const TextStyle(fontWeight: FontWeight.w700)),
+            style: const TextStyle(fontWeight: FontWeight.w600)),
       ),
       centerTitle: false,
       actions: const [StatusSync(), SizedBox(width: 4)],
@@ -174,7 +181,10 @@ class _HomePageState extends ConsumerState<HomePage> {
   Widget _menuLateral() {
     final cores = Theme.of(context).colorScheme;
     final texto = Theme.of(context).textTheme;
-    final largura = _expandido ? 232.0 : 68.0;
+    final letra = MediaQuery.textScalerOf(context);
+    final largura = _expandido
+        ? larguraMenuAberto(letra, MediaQuery.sizeOf(context).width)
+        : 68.0;
 
     Widget item(IconData icone, String rotulo, VoidCallback aoTocar,
         {bool selecionado = false, Color? cor}) {
@@ -190,7 +200,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     style: texto.bodyMedium?.copyWith(
                         color: corTexto,
                         fontWeight:
-                            selecionado ? FontWeight.w700 : FontWeight.w500)),
+                            selecionado ? FontWeight.w600 : FontWeight.w500)),
               ),
             ])
           : Center(child: Icon(icone, size: 22, color: corTexto));
@@ -205,7 +215,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               borderRadius: BorderRadius.circular(20),
               onTap: aoTocar,
               child: SizedBox(
-                height: 40,
+                height: math.max(40, letra.scale(20) + 4),
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: _expandido ? 14 : 0),
                   child: conteudo,

@@ -69,7 +69,7 @@ class AuthShell extends StatelessWidget {
                                     style: Theme.of(context)
                                         .textTheme
                                         .headlineSmall
-                                        ?.copyWith(fontWeight: FontWeight.w700)),
+                                        ?.copyWith(fontWeight: FontWeight.w600)),
                                 const SizedBox(height: 4),
                                 Text(subtitulo,
                                     style: Theme.of(context)
@@ -135,7 +135,7 @@ class _Marca extends StatelessWidget {
             style: TextStyle(
                 color: cor,
                 fontSize: 30,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
                 letterSpacing: 0.5)),
         const SizedBox(height: 2),
         Text('Gestão para oficinas',

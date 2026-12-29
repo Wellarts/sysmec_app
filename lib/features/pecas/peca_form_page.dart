@@ -373,7 +373,7 @@ class _Saldo extends StatelessWidget {
     return Column(
       children: [
         Text(valor,
-            style: texto.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+            style: texto.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
         Text(rotulo, style: texto.bodySmall),
       ],
     );

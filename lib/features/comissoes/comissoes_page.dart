@@ -283,7 +283,7 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
                                 fit: BoxFit.scaleDown,
                                 child: Text(formatarMoeda(soma(s)),
                                     style: texto.titleSmall?.copyWith(
-                                        fontWeight: FontWeight.w700)),
+                                        fontWeight: FontWeight.w600)),
                               ),
                             ],
                           ),

@@ -79,7 +79,7 @@ class LinhaValor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final estilo = Theme.of(context).textTheme.bodyMedium?.copyWith(
-        fontWeight: forte ? FontWeight.w700 : null, color: cor);
+        fontWeight: forte ? FontWeight.w600 : null, color: cor);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(

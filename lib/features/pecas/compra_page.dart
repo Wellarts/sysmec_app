@@ -244,7 +244,7 @@ class _CompraPageState extends ConsumerState<CompraPage> {
               Text('Total da compra', style: texto.titleMedium),
               Text(formatarMoeda(_total),
                   style:
-                      texto.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                      texto.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
             ],
           ),
           const SizedBox(height: 16),

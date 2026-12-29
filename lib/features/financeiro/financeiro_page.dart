@@ -148,7 +148,7 @@ class _CaixaTabState extends ConsumerState<_CaixaTab> {
           children: [
             Expanded(
                 child: _Resumo('Entradas', formatarMoeda(entradas),
-                    const Color(0xFF14532D))),
+                    corEntrada(esquema.brightness))),
             const SizedBox(width: 8),
             Expanded(
                 child: _Resumo('Saídas', formatarMoeda(saidas), esquema.error)),
@@ -190,7 +190,7 @@ class _CaixaTabState extends ConsumerState<_CaixaTab> {
                 '${l.str('tipo') == 'entrada' ? '+' : '-'} ${formatarMoeda(l.inteiro('valor_centavos'))}',
                 style: texto.titleSmall?.copyWith(
                   color: l.str('tipo') == 'entrada'
-                      ? const Color(0xFF14532D)
+                      ? corEntrada(esquema.brightness)
                       : esquema.error,
                 ),
               ),
@@ -221,7 +221,7 @@ class _Resumo extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(valor,
                 style: texto.titleMedium
-                    ?.copyWith(color: cor, fontWeight: FontWeight.w700)),
+                    ?.copyWith(color: cor, fontWeight: FontWeight.w600)),
           ),
         ],
       ),
@@ -311,7 +311,7 @@ class _FechamentoTabState extends ConsumerState<_FechamentoTab> {
               Text('Saldo no sistema', style: texto.titleSmall),
               Text(formatarMoeda(saldoSistema),
                   style:
-                      texto.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                      texto.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
             ],
           ),
         ),
