@@ -155,6 +155,7 @@ test/clientes_repository_test.dart
 - O painel registra o pagamento recebido com `painel.registrar_pagamento_assinatura` e corrige com
   `painel.ajustar_assinatura`. As situações ficam em `painel.v_assinaturas`.
 - Para mudar um preço, altere a tabela `planos`.
+- Contato mostrado no app: `sysmecapp@gmail.com` (`emailContato`, em `lib/features/assinatura/assinatura_page.dart`).
 - Tabela nova com `oficina_id` precisa do gatilho `trg_exigir_assinatura` (veja a 031).
 
 ## Limitações conhecidas

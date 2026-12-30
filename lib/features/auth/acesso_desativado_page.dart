@@ -6,6 +6,7 @@ import '../../core/providers.dart';
 import '../../core/sync/envio_desativado.dart';
 import '../../core/util/erros.dart';
 import '../../core/util/formatos.dart';
+import '../assinatura/assinatura_page.dart' show emailContato;
 import 'auth_providers.dart';
 import 'sair.dart';
 
@@ -77,6 +78,10 @@ class _AcessoDesativadoPageState extends ConsumerState<AcessoDesativadoPage> {
                 Text(
                     'Fale com o administrador da ${widget.situacao.oficina} '
                     'para voltar a usar o app.',
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 8),
+                const SelectableText(
+                    'Se você é o administrador, escreva para $emailContato.',
                     textAlign: TextAlign.center),
                 if (_resultado != null) ...[
                   const SizedBox(height: 16),

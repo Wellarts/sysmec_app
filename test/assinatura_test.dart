@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -179,6 +180,30 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Suspensa'), findsOneWidget);
       expect(find.textContaining(r'R$'), findsNothing);
+
+      String? copiado;
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform, (c) async {
+        if (c.method == 'Clipboard.setData') {
+          copiado = (c.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(() => t.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null));
+      await t.scrollUntilVisible(find.byTooltip('Copiar e-mail'), 200,
+          scrollable: find.byType(Scrollable).first);
+      await t.tap(find.byTooltip('Copiar e-mail'));
+      await t.pumpAndSettle();
+      expect(copiado, 'sysmecapp@gmail.com');
+      // Sem programa de e-mail (como aqui, no teste), o botão copia o endereço.
+      copiado = null;
+      await t.tap(find.text('sysmecapp@gmail.com'));
+      // A recusa vem de fora do relógio simulado do teste.
+      await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await t.pumpAndSettle();
+      expect(copiado, 'sysmecapp@gmail.com');
       expect(t.takeException(), isNull);
       await fechar(t);
     });

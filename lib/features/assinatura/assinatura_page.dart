@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/data/armazem.dart';
 import '../../core/ui/campos.dart';
@@ -10,6 +12,9 @@ import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
 import 'faixa_assinatura.dart';
+
+/// Contato da equipe do SysMec.
+const emailContato = 'sysmecapp@gmail.com';
 
 /// Os preços só aparecem no computador. Google e Apple têm regras para o app que
 /// mostra o preço de uma assinatura vendida fora da loja.
@@ -68,9 +73,50 @@ class AssinaturaPage extends ConsumerWidget {
             'Para contratar, renovar ou mudar de plano, fale com a equipe do '
             'SysMec. Antes de ir para um plano menor, desative em "Mecânicos e '
             'usuários" quem não vai continuar.'),
+        const SizedBox(height: 12),
+        const _Contato(),
       ],
     );
   }
+}
+
+/// E-mail da equipe do SysMec. Copiar serve para o computador sem programa de e-mail.
+class _Contato extends StatelessWidget {
+  const _Contato();
+
+  Future<void> _copiar(BuildContext context) async {
+    await Clipboard.setData(const ClipboardData(text: emailContato));
+    if (context.mounted) avisar(context, 'E-mail copiado');
+  }
+
+  Future<void> _escrever(BuildContext context) async {
+    var abriu = false;
+    try {
+      abriu = await launchUrl(
+          Uri.parse('mailto:$emailContato?subject=Assinatura%20do%20SysMec'));
+    } catch (_) {
+      // Sem programa de e-mail: copia o endereço.
+    }
+    if (!abriu && context.mounted) await _copiar(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Flexible(
+            child: OutlinedButton.icon(
+              onPressed: () => _escrever(context),
+              icon: const Icon(Icons.mail_outline),
+              label: const Text(emailContato),
+            ),
+          ),
+          IconButton(
+            onPressed: () => _copiar(context),
+            icon: const Icon(Icons.copy),
+            tooltip: 'Copiar e-mail',
+          ),
+        ],
+      );
 }
 
 class _Atual extends StatelessWidget {
