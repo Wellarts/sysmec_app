@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../agenda/agenda_page.dart';
 import '../assinatura/assinatura_page.dart';
 import '../auth/perfil.dart';
 import '../clientes/clientes_page.dart';
@@ -58,6 +59,12 @@ final _todos = <Modulo>[
     icone: Icons.build_outlined,
     funcoes: Funcao.values.toSet(),
     conteudo: (perfil) => OsPage(perfil: perfil),
+  ),
+  Modulo(
+    titulo: 'Agenda',
+    icone: Icons.event_outlined,
+    funcoes: Funcao.values.toSet(),
+    conteudo: (perfil) => AgendaPage(perfil: perfil),
   ),
   Modulo(
     titulo: 'Peças e estoque',

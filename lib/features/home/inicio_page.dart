@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/data/armazem.dart';
 import '../../core/sync/sync_providers.dart';
 import '../../core/ui/cartao.dart';
+import '../../core/util/agenda.dart';
 import '../../core/util/json.dart';
+import '../agenda/agenda_dados.dart';
+import '../agenda/lembretes_page.dart';
 import '../auth/perfil.dart';
 import '../equipe/revisao_alteracoes_page.dart';
 import '../ordens_servico/os_abertas_page.dart';
@@ -55,6 +58,12 @@ class InicioPage extends ConsumerWidget {
     // O mecânico não fala com o cliente nem altera o cadastro do veículo.
     final revisoes =
         perfil.funcao == Funcao.mecanico ? 0 : lerRevisoes(ref).length;
+    final agora = DateTime.now();
+    final agenda = lerAgenda(ref, perfil);
+    final hoje = agendadosPara(agenda, agora).length;
+    final lembretes = perfil.funcao == Funcao.mecanico
+        ? 0
+        : lembretesPendentes(agenda, agora).length;
     final paraConferir = perfil.funcao == Funcao.admin
         ? lerAlteracoesParaRevisar(ref).length
         : 0;
@@ -154,6 +163,26 @@ class InicioPage extends ConsumerWidget {
               aoTocar: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => OsAbertasPage(perfil: perfil))),
             ),
+            if (hoje > 0) ...[
+              const SizedBox(height: 12),
+              _Indicador(
+                icone: Icons.event_outlined,
+                valor: '$hoje',
+                rotulo: 'Agendamentos para hoje',
+                aoTocar: () => aoAbrirModulo(
+                    modulos.firstWhere((m) => m.titulo == 'Agenda')),
+              ),
+            ],
+            if (lembretes > 0) ...[
+              const SizedBox(height: 12),
+              _Indicador(
+                icone: Icons.send_outlined,
+                valor: '$lembretes',
+                rotulo: 'Lembretes de amanhã para enviar',
+                aoTocar: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => LembretesPage(perfil: perfil))),
+              ),
+            ],
             if (revisoes > 0) ...[
               const SizedBox(height: 12),
               _Indicador(

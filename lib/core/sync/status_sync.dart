@@ -10,6 +10,7 @@ const rotulosTabela = {
   'clientes': 'Cliente',
   'veiculos': 'Veículo',
   'ordens_servico': 'Ordem de serviço',
+  'agendamentos': 'Agendamento',
   'os_itens': 'Item da OS',
   'os_checklist': 'Checklist da OS',
   'pecas': 'Peça',

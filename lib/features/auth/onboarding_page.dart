@@ -6,6 +6,7 @@ import '../../core/providers.dart';
 import '../../core/util/erros.dart';
 import '../../core/ui/seletor.dart';
 import 'auth_providers.dart';
+import '../conta/excluir_conta_page.dart';
 import 'sair.dart';
 
 /// Primeiro acesso: o usuário já tem login, mas ainda não pertence a uma oficina.
@@ -120,6 +121,10 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       appBar: AppBar(
         title: const Text('Bem-vindo ao SysMec'),
         actions: [
+          TextButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const ExcluirContaPage(perfil: null))),
+              child: const Text('Excluir conta')),
           TextButton(
               onPressed: () => sair(context, ref), child: const Text('Sair'))
         ],

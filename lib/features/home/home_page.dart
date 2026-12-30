@@ -9,6 +9,8 @@ import '../../core/data/consultas.dart';
 import '../../core/sync/status_sync.dart';
 import '../../core/sync/sync_providers.dart';
 import '../assinatura/faixa_assinatura.dart';
+import '../conta/excluir_conta_page.dart';
+import '../conta/faixa_exclusao.dart';
 import '../auth/perfil.dart';
 import '../auth/alterar_senha_page.dart';
 import '../auth/sair.dart';
@@ -108,6 +110,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final assinatura = _prontos.indexWhere((m) => m.titulo == 'Assinatura');
     return Column(
       children: [
+        FaixaExclusao(perfil: widget.perfil, aoTocar: _excluirConta),
         FaixaAssinatura(
           perfil: widget.perfil,
           aoTocar: assinatura < 0 || _indice == assinatura + 1
@@ -296,6 +299,8 @@ class _HomePageState extends ConsumerState<HomePage> {
               cor: cores.primary),
           item(Icons.key_outlined, 'Alterar senha', _alterarSenha,
               cor: cores.primary),
+          item(Icons.person_remove_outlined, 'Excluir conta', _excluirConta,
+              cor: cores.primary),
           item(Icons.logout, 'Sair', () => sair(context, ref),
               cor: cores.primary),
           if (_expandido)
@@ -310,6 +315,9 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   void _alterarSenha() => Navigator.of(context)
       .push(MaterialPageRoute(builder: (_) => const AlterarSenhaPage()));
+
+  void _excluirConta() => Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ExcluirContaPage(perfil: widget.perfil)));
 
   // --- celular: gaveta e barra inferior -----------------------------------
 
@@ -385,6 +393,17 @@ class _HomePageState extends ConsumerState<HomePage> {
             onTap: () {
               _chave.currentState?.closeDrawer();
               _alterarSenha();
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: ListTile(
+            leading: const Icon(Icons.person_remove_outlined),
+            title: const Text('Excluir conta'),
+            onTap: () {
+              _chave.currentState?.closeDrawer();
+              _excluirConta();
             },
           ),
         ),

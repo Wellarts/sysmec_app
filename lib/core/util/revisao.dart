@@ -1,3 +1,4 @@
+import 'agenda.dart';
 import 'calculos.dart';
 import 'formatos.dart';
 import 'json.dart';
@@ -14,6 +15,10 @@ const _rotulosCampo = {
   'observacoes': 'Observações',
   'observacao': 'Observação',
   'status': 'Situação',
+  'inicio': 'Data e hora',
+  'duracao_minutos': 'Duração em minutos',
+  'servico': 'Serviço',
+  'motivo_cancelamento': 'Motivo do cancelamento',
   'defeito_relatado': 'Defeito relatado',
   'laudo': 'Laudo',
   'medidor_entrada': 'Medidor na entrada',
@@ -71,12 +76,14 @@ String _valor(String campo, Object valor) {
   if (campo.endsWith('_centavos') && valor is num) {
     return formatarMoeda(valor.round());
   }
+  if (campo == 'inicio') return formatarDataIso(s, hora: true);
   if (campo == 'forma') return rotulosForma[s] ?? s;
   if (campo == 'tipo') return _rotulosTipo[s] ?? s;
   if (campo == 'status') {
     return rotulosStatusOs[s] ??
         rotulosStatusVenda[s] ??
         rotulosStatusRecebimento[s] ??
+        rotulosStatusAgendamento[s] ??
         s;
   }
   if (valor is num) return formatarQuantidade(valor.toDouble());

@@ -118,6 +118,9 @@ class SyncEngine {
       await _client.auth.getUser();
       return false;
     } on AuthException catch (e) {
+      // A conta foi excluída: nada mais pode ser enviado, e os dados não podem
+      // ficar no aparelho.
+      if (e.code == 'user_not_found') await _db.limparTudo();
       return const {'session_not_found', 'session_expired', 'user_not_found'}
           .contains(e.code);
     } catch (_) {

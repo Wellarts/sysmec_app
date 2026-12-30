@@ -6,6 +6,7 @@ import '../../core/data/consultas.dart';
 import '../../core/ui/seletor.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/selecionar.dart';
+import '../../core/util/agenda.dart';
 import '../../core/util/busca.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
@@ -15,9 +16,12 @@ import '../veiculos/veiculo_form_page.dart';
 
 /// Abre uma OS (nasce como orçamento). Devolve o id ao fechar.
 class OsFormPage extends ConsumerStatefulWidget {
-  const OsFormPage({super.key, required this.perfil});
+  const OsFormPage({super.key, required this.perfil, this.agendamento});
 
   final Perfil perfil;
+
+  /// Agendamento que vira esta OS: preenche os campos e é concluído ao salvar.
+  final Json? agendamento;
 
   @override
   ConsumerState<OsFormPage> createState() => _OsFormPageState();
@@ -31,6 +35,17 @@ class _OsFormPageState extends ConsumerState<OsFormPage> {
   String? _veiculoId;
   String? _mecanicoId;
   bool _mecanicoEscolhido = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.agendamento case final a?) {
+      _clienteId = a.strN('cliente_id');
+      _veiculoId = a.strN('veiculo_id');
+      _mecanicoId = a.strN('mecanico_id');
+      _defeito.text = a.str('servico');
+    }
+  }
 
   @override
   void dispose() {
@@ -51,16 +66,26 @@ class _OsFormPageState extends ConsumerState<OsFormPage> {
 
   Future<void> _salvar(String? mecanicoEfetivo) async {
     if (!_chave.currentState!.validate()) return;
-    final id = await ref.read(armazemProvider).inserir('ordens_servico', {
+    final armazem = ref.read(armazemProvider);
+    final agora = DateTime.now();
+    final os = {
       'oficina_id': widget.perfil.oficinaId,
       'cliente_id': _clienteId,
       'veiculo_id': _veiculoId,
       'mecanico_responsavel_id': mecanicoEfetivo,
       'status': 'orcamento',
       // Sem internet, a OS só chega ao servidor depois: a data vai junto.
-      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'created_at': agora.toUtc().toIso8601String(),
       'defeito_relatado': vazioParaNulo(_defeito.text),
       'medidor_entrada': lerMedidor(_medidor.text),
+    };
+    final id = await armazem.emLote(() async {
+      final id = await armazem.inserir('ordens_servico', os);
+      if (widget.agendamento case final a?) {
+        await armazem.atualizar('agendamentos', a.str('id'),
+            conclusaoAgendamento(agora, osId: id));
+      }
+      return id;
     });
     if (mounted) Navigator.of(context).pop(id);
   }

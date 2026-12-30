@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show SignOutReason;
 
+import '../../core/providers.dart';
 import '../home/home_page.dart';
 import 'acesso_desativado_page.dart';
 import 'auth_providers.dart';
@@ -20,6 +21,7 @@ class AuthGate extends ConsumerWidget {
       final motivo = agora.valueOrNull?.signOutReason;
       if (motivo != null && motivo != SignOutReason.userInitiated) {
         ref.read(sessaoEncerradaProvider.notifier).state = true;
+        ref.read(databaseProvider).limparSeOficinaExcluida();
       }
     });
     // Saiu da conta com outra tela aberta: fecha tudo, senão a tela de entrada

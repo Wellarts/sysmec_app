@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatf
 import 'package:path_provider/path_provider.dart';
 
 import '../util/assinatura.dart';
+import '../util/exclusao.dart';
 import '../util/json.dart';
 
 part 'app_database.g.dart';
@@ -256,6 +257,20 @@ class AppDatabase extends _$AppDatabase {
             .go();
         await _apagarFotosEnviadas();
       });
+
+  /// A sessão caiu depois do prazo de uma exclusão marcada: a oficina já não
+  /// existe. O que não foi enviado fica, para o caso de alguém ter cancelado a
+  /// exclusão sem este aparelho saber; o resto a sincronização baixaria de novo.
+  Future<void> limparSeOficinaExcluida() async {
+    final linha = await (select(registros)
+          ..where((r) =>
+              r.tabela.equals('exclusoes_oficina') & r.apagado.equals(false))
+          ..limit(1))
+        .getSingleOrNull();
+    if (linha == null) return;
+    final em = exclusaoMarcada([jsonDecode(linha.dados) as Json]);
+    if (em != null && !em.isAfter(DateTime.now())) await limparMenosPendentes();
+  }
 
   /// Apaga tudo ao sair da conta: o aparelho não pode guardar dados de outra oficina.
   Future<void> limparTudo() async {

@@ -9,6 +9,7 @@ import 'sync_engine.dart';
 
 const _comuns = [
   'assinaturas',
+  'exclusoes_oficina',
   'oficinas',
   'usuarios',
   'parametros',
@@ -17,6 +18,8 @@ const _comuns = [
   'mecanicos',
   'pecas',
   'ordens_servico',
+  // O banco só entrega ao mecânico os agendamentos dele.
+  'agendamentos',
   'os_itens',
   'os_checklist',
   'comissoes',
