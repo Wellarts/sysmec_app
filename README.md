@@ -24,6 +24,7 @@ Todos funcionam offline (leem do banco local e gravam numa fila que sincroniza d
 | Clientes | todos (mecânico só cadastra) | lista, busca, cadastro, edição, exclusão lógica |
 | Veículos | todos (mecânico só cadastra) | carro, moto, bicicleta e elétrico; cliente, placa ou quadro, medidor |
 | Ordens de serviço | todos (mecânico vê as suas) | abrir, lançar serviços e peças, desconto, laudo, checklist de entrada (por tipo de veículo) e de saída, foto dos problemas, aprovação só com laudo e pelo menos uma peça ou serviço, andamento por função, recebimentos, orçamento em PDF ou WhatsApp |
+| Agenda | todos (mecânico só vê os seus, sem alterar) | agendamento de serviços por dia: marcar, remarcar, cancelar e concluir; aviso quando o mecânico já tem outro serviço no horário; abrir a OS com um toque; lembrete pronto no WhatsApp e lista dos lembretes de amanhã |
 | Peças e estoque | todos (mecânico só consulta) | cadastro, busca por código de barras (câmera do celular ou leitor USB), saldo disponível, estoque baixo, ajuste de estoque, fornecedores; **registrar compra (admin, online)** |
 | Vendas de balcão | admin e atendente | carrinho, cliente opcional, desconto, pagamento dividido, comprovante (imprimir, PDF, WhatsApp), cancelamento e devolução |
 | Recebimentos | admin e atendente | contas a receber (fiado, boleto), baixa e estorno (admin) |
@@ -159,6 +160,41 @@ test/clientes_repository_test.dart
 - Para mudar um preço, altere a tabela `planos`.
 - Contato mostrado no app: `sysmecapp@gmail.com` (`emailContato`, em `lib/features/assinatura/assinatura_page.dart`).
 - Tabela nova com `oficina_id` precisa do gatilho `trg_exigir_assinatura` (veja a 031).
+
+## Agenda (migração 033)
+
+- Um agendamento nasce **agendado** e termina **concluído** ou **cancelado**. O encerrado não muda mais.
+- Admin e atendente gravam. O mecânico só recebe os que são dele, sem alterar.
+- Dois serviços do mesmo mecânico no mesmo horário são permitidos: o app avisa e pede confirmação.
+- O lembrete é manual: o app monta a mensagem e abre o WhatsApp. Remarcar apaga a marca de "Cliente lembrado".
+- Abrir a OS pelo agendamento leva cliente, veículo, mecânico e serviço, e o conclui. A observação da oficina não vai,
+  porque o defeito relatado sai no PDF do cliente.
+- Aplique a 033 no banco **antes** de distribuir uma versão com a Agenda (0.6.0 ou mais nova).
+
+## Exclusão de conta (migrações 034 e 035)
+
+Menu → **Excluir conta** (`lib/features/conta`). Pede a senha e só funciona com internet.
+
+- **Só o acesso** (qualquer pessoa, menos o único administrador): `excluir_minha_conta` apaga o login na hora e
+  deixa o cadastro em `usuarios` como "Usuário excluído", porque OS, vendas e comissões apontam para ele.
+- **Oficina inteira** (administrador): `solicitar_exclusao_oficina` marca para 7 dias depois, na tabela
+  `exclusoes_oficina`. O app mostra uma faixa a todos, e qualquer administrador pode cancelar. Funciona mesmo com a
+  assinatura suspensa.
+- **No fim do prazo**, a rotina da 035 (de hora em hora) chama a função `supabase/functions/excluir-oficinas`, que
+  apaga as fotos pelo Storage e chama `concluir_exclusao_oficina`. Ela percorre todas as tabelas com `oficina_id`:
+  **toda tabela nova com dados da oficina precisa ter essa coluna.** Ficam só os pagamentos da assinatura e
+  `painel.oficinas_excluidas`.
+- **Para publicar:** migração 034, depois a função (sem verificação de JWT), depois a 035.
+
+## Site e lojas
+
+- `site/` é o site de divulgação: páginas estáticas, sem compilação. Para publicar, envie a pasta inteira para a
+  hospedagem. O endereço `sysmec.wsys-app.com.br` é do painel, então o site precisa de outro.
+- O APK do site fica em `site/baixar/` e **não vai para o Git**. A cada versão: gere o APK, copie para lá e atualize
+  nome, tamanho, versão e SHA-256 em `site/index.html`.
+- Ao mudar `site/privacidade.html`, atualize a data no começo da página. Quando houver CNPJ, inclua-o em "Quem é o responsável".
+- `loja/microsoft/` tem o passo a passo, os textos e as imagens da Microsoft Store.
+- As imagens das telas são geradas com dados fictícios por `flutter test tool/capturas_test.dart`.
 
 ## Limitações conhecidas
 
