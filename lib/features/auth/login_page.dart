@@ -136,8 +136,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             BotaoPrincipal(
                 texto: 'Entrar', carregando: _carregando, aoPressionar: _entrar),
             const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text('Ainda não tem conta?',
                     style: Theme.of(context).textTheme.bodyMedium),

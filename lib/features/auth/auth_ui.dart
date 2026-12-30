@@ -43,52 +43,49 @@ class AuthShell extends StatelessWidget {
         child: SafeArea(
           child: Stack(
             children: [
-              Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const _Marca(),
-                        const SizedBox(height: 24),
-                        Card(
-                          elevation: 6,
-                          margin: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(28)),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(titulo,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .headlineSmall
-                                        ?.copyWith(fontWeight: FontWeight.w600)),
-                                const SizedBox(height: 4),
-                                Text(subtitulo,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium
-                                        ?.copyWith(
-                                            color: esquema.onSurfaceVariant)),
-                                const SizedBox(height: 24),
-                                child,
-                              ],
+              LayoutBuilder(
+                builder: (context, espaco) {
+                  final largo = cartaoLargo(
+                      Theme.of(context).platform, espaco.maxWidth);
+                  return Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                            maxWidth: largo
+                                ? (espaco.maxWidth * 0.65).clamp(1040, 1280)
+                                : 440),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (!largo) ...[
+                              const _Marca(),
+                              const SizedBox(height: 24),
+                            ],
+                            Card(
+                              elevation: 6,
+                              margin: EdgeInsets.zero,
+                              clipBehavior: Clip.antiAlias,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(28)),
+                              child: largo
+                                  ? _duasPartes(context,
+                                      (espaco.maxHeight * 0.6).clamp(480, 640))
+                                  : Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                          24, 28, 24, 24),
+                                      child: _formulario(context),
+                                    ),
                             ),
-                          ),
+                            const SizedBox(height: 16),
+                            const TextoVersao(cor: Colors.white70),
+                          ],
                         ),
-                        const SizedBox(height: 16),
-                        const TextoVersao(cor: Colors.white70),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
               if (mostrarVoltar)
                 Positioned(
@@ -107,16 +104,83 @@ class AuthShell extends StatelessWidget {
       ),
     );
   }
+
+  /// Computador: a marca à esquerda e o formulário à direita.
+  Widget _duasPartes(BuildContext context, double alturaMinima) {
+    final esquema = Theme.of(context).colorScheme;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            flex: 9,
+            child: ColoredBox(
+              color: esquema.brightness == Brightness.dark
+                  ? const Color(0xFF1B2638)
+                  : esquema.primary.withAlpha(22),
+              child: const Center(child: _Marca(grande: true)),
+            ),
+          ),
+          Expanded(
+            flex: 11,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: alturaMinima),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(48, 40, 48, 36),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [_formulario(context)],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _formulario(BuildContext context) {
+    final textos = Theme.of(context).textTheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(titulo,
+            style: textos.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
+        Text(subtitulo,
+            style: textos.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        const SizedBox(height: 24),
+        child,
+      ],
+    );
+  }
 }
 
+/// Cartão largo, em duas partes: só no computador e com a janela larga.
+bool cartaoLargo(TargetPlatform plataforma, double largura) =>
+    largura >= 900 &&
+    switch (plataforma) {
+      TargetPlatform.android || TargetPlatform.iOS => false,
+      _ => true,
+    };
+
 class _Marca extends StatelessWidget {
-  const _Marca();
+  const _Marca({this.grande = false});
+
+  /// Dentro do cartão largo: maior e com a cor do tema, sem o fundo azul atrás.
+  final bool grande;
 
   @override
   Widget build(BuildContext context) {
     final escuro = Theme.of(context).brightness == Brightness.dark;
-    final cor = escuro ? Theme.of(context).colorScheme.primary : Colors.white;
+    final cor = escuro || grande
+        ? Theme.of(context).colorScheme.primary
+        : Colors.white;
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         DecoratedBox(
           decoration: BoxDecoration(
@@ -128,18 +192,19 @@ class _Marca extends StatelessWidget {
                   offset: const Offset(0, 8)),
             ],
           ),
-          child: const LogoSysMec(tamanho: 84),
+          child: LogoSysMec(tamanho: grande ? 120 : 84),
         ),
         const SizedBox(height: 12),
         Text('SysMec',
             style: TextStyle(
                 color: cor,
-                fontSize: 30,
+                fontSize: grande ? 40 : 30,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.5)),
         const SizedBox(height: 2),
         Text('Gestão para oficinas',
-            style: TextStyle(color: cor.withAlpha(220))),
+            style: TextStyle(
+                color: cor.withAlpha(220), fontSize: grande ? 16 : null)),
       ],
     );
   }

@@ -208,8 +208,9 @@ class _CadastroPageState extends ConsumerState<CadastroPage> {
                 carregando: _carregando,
                 aoPressionar: _criarConta),
             const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text('Já tem conta?',
                     style: Theme.of(context).textTheme.bodyMedium),
