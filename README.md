@@ -139,6 +139,8 @@ test/clientes_repository_test.dart
 7. **Fotos:** reduzidas no aparelho (60 KB na OS, 120 KB no comprovante), esperam na mesma
    fila e sobem **antes** do registro que aponta para elas. Ficam no espaço fechado `fotos`
    do Storage. O app não apaga fotos de lá: trocar ou tirar só desfaz a ligação.
+   A **logo da oficina** (Parâmetros, Editar) segue o mesmo caminho e sai no cabeçalho de todos os PDFs.
+   Precisa da migração 032. A aparência comum dos PDFs fica em `lib/core/ui/estilo_pdf.dart`.
 
 ## Assinatura da oficina (migração 031)
 

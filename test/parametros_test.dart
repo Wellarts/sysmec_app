@@ -7,6 +7,8 @@ import 'package:sysmec/core/util/json.dart';
 Json _p(String chave, String valor) => {'chave': chave, 'valor': valor};
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('formas de pagamento seguem o parâmetro e o fiado', () {
     const chave = 'financeiro.formas_pagamento_ativas';
     expect(formasAceitas([_p(chave, 'dinheiro, pix')]), ['dinheiro', 'pix']);

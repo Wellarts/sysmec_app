@@ -1,220 +1,149 @@
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/fotos.dart';
 import '../util/calculos.dart';
 import '../util/documentos.dart';
 import '../util/formatos.dart';
 import 'campos.dart';
-
-pw.Widget celulaPdf(String texto,
-    {bool negrito = false, pw.TextAlign alinhamento = pw.TextAlign.left}) {
-  return pw.Padding(
-    padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 4),
-    child: pw.Text(
-      texto,
-      textAlign: alinhamento,
-      style: pw.TextStyle(
-          fontSize: 10,
-          fontWeight: negrito ? pw.FontWeight.bold : pw.FontWeight.normal),
-    ),
-  );
-}
-
-List<pw.Widget> cabecalhoPdf(
-        String oficina, String? documento, String? telefone, String? endereco) =>
-    [
-      pw.Text(oficina,
-          style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
-      for (final linha in [documento, telefone, endereco])
-        if (linha != null)
-          pw.Text(linha, style: const pw.TextStyle(fontSize: 10)),
-      pw.Divider(),
-    ];
+import 'estilo_pdf.dart';
 
 /// Gera o PDF (A4) de um comprovante ou orçamento.
-Future<Uint8List> gerarPdf(DocumentoComercial d) async {
-  final doc = pw.Document();
-
-  doc.addPage(
-    pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(32),
-      build: (ctx) => [
-        ...cabecalhoPdf(d.oficina, d.documentoOficina, d.telefoneOficina,
-            d.enderecoOficina),
-        pw.Text('${d.titulo} ${d.identificador}',
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
-        pw.Text('Data: ${formatarDataHora(d.data)}',
-            style: const pw.TextStyle(fontSize: 10)),
-        if (d.cliente != null)
-          pw.Text('Cliente: ${d.cliente}',
-              style: const pw.TextStyle(fontSize: 10)),
-        if (d.veiculo != null)
-          pw.Text('Veículo: ${d.veiculo}',
-              style: const pw.TextStyle(fontSize: 10)),
-        if (d.vendedor != null)
-          pw.Text('Atendente: ${d.vendedor}',
-              style: const pw.TextStyle(fontSize: 10)),
-        pw.SizedBox(height: 12),
-        pw.Table(
-          border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
-          columnWidths: {
-            0: const pw.FlexColumnWidth(5),
-            1: const pw.FlexColumnWidth(1.4),
-            2: const pw.FlexColumnWidth(2),
-            3: const pw.FlexColumnWidth(2),
-          },
-          children: [
-            pw.TableRow(
-              decoration: const pw.BoxDecoration(color: PdfColors.grey200),
-              children: [
-                celulaPdf('Descrição', negrito: true),
-                celulaPdf('Qtd', negrito: true, alinhamento: pw.TextAlign.right),
-                celulaPdf('Unitário',
-                    negrito: true, alinhamento: pw.TextAlign.right),
-                celulaPdf('Total', negrito: true, alinhamento: pw.TextAlign.right),
-              ],
-            ),
-            for (final l in d.linhas)
-              pw.TableRow(
-                children: [
-                  celulaPdf(l.descricao),
-                  celulaPdf(formatarQuantidade(l.quantidade),
-                      alinhamento: pw.TextAlign.right),
-                  celulaPdf(formatarMoeda(l.unitarioCentavos),
-                      alinhamento: pw.TextAlign.right),
-                  celulaPdf(formatarMoeda(l.totalCentavos),
-                      alinhamento: pw.TextAlign.right),
-                ],
-              ),
-          ],
-        ),
-        pw.SizedBox(height: 8),
-        if (d.descontoCentavos > 0) ...[
-          pw.Align(
-            alignment: pw.Alignment.centerRight,
-            child: pw.Text('Subtotal: ${formatarMoeda(d.subtotalCentavos)}',
-                style: const pw.TextStyle(fontSize: 10)),
-          ),
-          pw.Align(
-            alignment: pw.Alignment.centerRight,
-            child: pw.Text('Desconto: ${formatarMoeda(d.descontoCentavos)}',
-                style: const pw.TextStyle(fontSize: 10)),
-          ),
-        ],
-        pw.Align(
-          alignment: pw.Alignment.centerRight,
-          child: pw.Text('Total: ${formatarMoeda(d.totalCentavos)}',
-              style:
-                  pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
-        ),
-        if (d.pagamentos.isNotEmpty) ...[
-          pw.SizedBox(height: 10),
-          pw.Text('Pagamento',
-              style:
-                  pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-          for (final p in d.pagamentos)
-            pw.Text(
-              '${rotulosForma[p.forma] ?? p.forma}: ${formatarMoeda(p.valorCentavos)}'
-              '${p.situacao == null ? '' : ' (${p.situacao})'}',
-              style: const pw.TextStyle(fontSize: 10),
-            ),
-        ],
-        if (d.observacao != null && d.observacao!.isNotEmpty) ...[
-          pw.SizedBox(height: 10),
-          pw.Text(d.observacao!, style: const pw.TextStyle(fontSize: 10)),
-        ],
-        if (d.validade != null) ...[
-          pw.SizedBox(height: 10),
-          pw.Text('Orçamento válido até ${formatarData(d.validade!)}.',
-              style:
-                  pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-        ],
-        pw.SizedBox(height: 16),
-        pw.Text(d.aviso,
-            style: pw.TextStyle(fontSize: 9, fontStyle: pw.FontStyle.italic)),
-      ],
+Future<Uint8List> gerarPdf(DocumentoComercial d, {Uint8List? logo}) {
+  return montarPdf(
+    oficina: (
+      nome: d.oficina,
+      documento: d.documentoOficina,
+      telefone: d.telefoneOficina,
+      endereco: d.enderecoOficina
     ),
+    logo: logo,
+    titulo: d.titulo,
+    identificador: d.identificador,
+    detalhes: [
+      formatarDataHora(d.data),
+      if (d.validade != null) 'Válido até ${formatarData(d.validade!)}',
+    ],
+    nota: d.aviso,
+    corpo: [
+      quadroPdf([
+        if (d.cliente != null) ('Cliente', d.cliente!),
+        if (d.veiculo != null) ('Veículo', d.veiculo!),
+        if (d.vendedor != null) ('Atendente', d.vendedor!),
+      ]),
+      pw.SizedBox(height: 14),
+      tabelaPdf([
+        ['Descrição', 'Qtd', 'Unitário', 'Total'],
+        for (final l in d.linhas)
+          [
+            l.descricao,
+            formatarQuantidade(l.quantidade),
+            formatarMoeda(l.unitarioCentavos),
+            formatarMoeda(l.totalCentavos),
+          ],
+      ], larguras: const [5, 1.2, 2, 2], valores: const {1, 2, 3}),
+      pw.SizedBox(height: 14),
+      pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Expanded(
+            child: d.pagamentos.isEmpty
+                ? pw.SizedBox()
+                : pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text('Pagamento',
+                          style: pw.TextStyle(
+                              color: corPdf, fontWeight: pw.FontWeight.bold)),
+                      pw.SizedBox(height: 4),
+                      for (final p in d.pagamentos)
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.only(bottom: 3),
+                          child: linhaValorPdf(
+                              '${rotulosForma[p.forma] ?? p.forma}'
+                              '${p.situacao == null ? '' : ' (${p.situacao})'}',
+                              formatarMoeda(p.valorCentavos)),
+                        ),
+                    ],
+                  ),
+          ),
+          pw.SizedBox(width: 40),
+          pw.SizedBox(
+            width: 230,
+            child: pw.Column(children: [
+              if (d.descontoCentavos > 0)
+                pw.Padding(
+                  padding: const pw.EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: pw.Column(children: [
+                    linhaValorPdf(
+                        'Subtotal', formatarMoeda(d.subtotalCentavos)),
+                    pw.SizedBox(height: 4),
+                    linhaValorPdf(
+                        'Desconto', formatarMoeda(-d.descontoCentavos)),
+                  ]),
+                ),
+              totalPdf(formatarMoeda(d.totalCentavos)),
+            ]),
+          ),
+        ],
+      ),
+      if (d.observacao != null && d.observacao!.isNotEmpty) ...[
+        tituloPdf('Observações'),
+        pw.Text(d.observacao!),
+      ],
+      if (d.validade != null) ...[
+        pw.SizedBox(height: 14),
+        pw.Text('Orçamento válido até ${formatarData(d.validade!)}.',
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+      ],
+    ],
   );
-  return doc.save();
 }
 
 /// Gera o PDF (A4) do recibo de comissões, com espaço para a assinatura.
-Future<Uint8List> gerarPdfRecibo(ReciboComissao r) async {
-  final doc = pw.Document();
-  const direita = pw.TextAlign.right;
-  doc.addPage(
-    pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(32),
-      build: (_) => [
-        ...cabecalhoPdf(r.oficina, r.documentoOficina, r.telefoneOficina,
-            r.enderecoOficina),
-        pw.Text('Recibo de comissão',
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
-        for (final linha in [
-          'Beneficiário: ${r.beneficiario}',
-          'Período: ${r.inicio} a ${r.fim}',
-          'Pago em: ${r.pagoEm}',
-        ])
-          pw.Text(linha, style: const pw.TextStyle(fontSize: 10)),
-        pw.SizedBox(height: 12),
-        pw.Table(
-          border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
-          columnWidths: {
-            0: const pw.FlexColumnWidth(3),
-            1: const pw.FlexColumnWidth(1.6),
-            2: const pw.FlexColumnWidth(3.4),
-            3: const pw.FlexColumnWidth(2),
-          },
-          children: [
-            pw.TableRow(
-              repeat: true,
-              decoration: const pw.BoxDecoration(color: PdfColors.grey200),
-              children: [
-                celulaPdf('Origem', negrito: true),
-                celulaPdf('Data', negrito: true),
-                celulaPdf('Cálculo', negrito: true),
-                celulaPdf('Comissão', negrito: true, alinhamento: direita),
-              ],
-            ),
-            for (final i in r.itens)
-              pw.TableRow(
-                children: [
-                  celulaPdf(i.descricao),
-                  celulaPdf(i.data),
-                  celulaPdf(i.calculo),
-                  celulaPdf(formatarMoeda(i.valorCentavos),
-                      alinhamento: direita),
-                ],
-              ),
-          ],
-        ),
-        pw.SizedBox(height: 8),
-        pw.Align(
-          alignment: pw.Alignment.centerRight,
-          child: pw.Text('Total: ${formatarMoeda(r.totalCentavos)}',
-              style:
-                  pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
-        ),
-        pw.SizedBox(height: 16),
-        pw.Text(
-            'Recebi de ${r.oficina} o valor de ${formatarMoeda(r.totalCentavos)}, '
-            'referente às comissões acima.',
-            style: const pw.TextStyle(fontSize: 10)),
-        pw.SizedBox(height: 48),
-        pw.Container(width: 240, height: 0.5, color: PdfColors.black),
-        pw.SizedBox(height: 4),
-        pw.Text(r.beneficiario, style: const pw.TextStyle(fontSize: 10)),
-      ],
+Future<Uint8List> gerarPdfRecibo(ReciboComissao r, {Uint8List? logo}) {
+  return montarPdf(
+    oficina: (
+      nome: r.oficina,
+      documento: r.documentoOficina,
+      telefone: r.telefoneOficina,
+      endereco: r.enderecoOficina
     ),
+    logo: logo,
+    titulo: 'Recibo de comissão',
+    corpo: [
+      quadroPdf([
+        ('Beneficiário', r.beneficiario),
+        ('Período', '${r.inicio} a ${r.fim}'),
+        ('Pago em', r.pagoEm),
+      ]),
+      pw.SizedBox(height: 14),
+      tabelaPdf([
+        ['Origem', 'Data', 'Cálculo', 'Comissão'],
+        for (final i in r.itens)
+          [i.descricao, i.data, i.calculo, formatarMoeda(i.valorCentavos)],
+      ], larguras: const [3, 1.6, 3.4, 2], valores: const {3}),
+      pw.SizedBox(height: 14),
+      pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.SizedBox(
+            width: 230, child: totalPdf(formatarMoeda(r.totalCentavos))),
+      ),
+      pw.SizedBox(height: 20),
+      pw.Text('Recebi de ${r.oficina} o valor de '
+          '${formatarMoeda(r.totalCentavos)}, referente às comissões acima.'),
+      pw.SizedBox(height: 48),
+      pw.Container(width: 240, height: 0.5, color: PdfColors.black),
+      pw.SizedBox(height: 4),
+      pw.Text(r.beneficiario),
+    ],
   );
-  return doc.save();
 }
 
 /// Abre a impressão do PDF; avisa se não der.
@@ -255,7 +184,7 @@ Future<bool> abrirWhatsapp({String? telefone, required String texto}) {
 }
 
 /// Botões padrão de um documento: imprimir, compartilhar o PDF e enviar por WhatsApp.
-class BotoesDocumento extends StatelessWidget {
+class BotoesDocumento extends ConsumerWidget {
   const BotoesDocumento(
       {super.key, required this.documento, this.telefoneCliente});
 
@@ -263,20 +192,20 @@ class BotoesDocumento extends StatelessWidget {
   final String? telefoneCliente;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    Future<Uint8List> pdf() async => gerarPdf(documento,
+        logo: await carregarLogo(ref, documento.logoOficina));
     return Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
         FilledButton.tonalIcon(
-          onPressed: () => imprimirPdf(
-              context, documento.nomeArquivo, () => gerarPdf(documento)),
+          onPressed: () => imprimirPdf(context, documento.nomeArquivo, pdf),
           icon: const Icon(Icons.print_outlined),
           label: const Text('Imprimir'),
         ),
         FilledButton.tonalIcon(
-          onPressed: () => compartilharPdf(
-              context, documento.nomeArquivo, () => gerarPdf(documento)),
+          onPressed: () => compartilharPdf(context, documento.nomeArquivo, pdf),
           icon: const Icon(Icons.picture_as_pdf_outlined),
           label: const Text('PDF'),
         ),

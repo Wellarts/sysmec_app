@@ -11,6 +11,9 @@ const TamanhoFoto fotoOs = (lado: 1024, bytes: 60 * 1024);
 /// Comprovante: maior, para as letras pequenas continuarem legíveis.
 const TamanhoFoto fotoComprovante = (lado: 1400, bytes: 120 * 1024);
 
+/// Logo da oficina, que sai pequena no cabeçalho dos PDFs.
+const TamanhoFoto fotoLogo = (lado: 800, bytes: 120 * 1024);
+
 /// Reduz a foto até caber em [tamanho]: primeiro perde qualidade e, se ainda não
 /// couber, diminui. Sai sem os dados que a câmera guarda nela, como o local onde
 /// foi tirada. Devolve null se [original] não é uma imagem.

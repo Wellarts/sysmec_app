@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -5,11 +7,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
+import '../../core/data/fotos.dart';
 import '../../core/providers.dart';
 import '../../core/sync/sync_providers.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
+import '../../core/ui/foto.dart';
 import '../../core/ui/selecionar.dart';
+import '../../core/util/comprimir_foto.dart';
 import '../../core/util/erros.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
@@ -209,7 +214,10 @@ class ParametrosPage extends ConsumerWidget {
             Cartao(
               child: Row(
                 children: [
-                  const Icon(Icons.store_outlined),
+                  if (oficina?.strN('logo_url') case final logo?)
+                    _Logo(caminho: logo, largura: 72, altura: 48)
+                  else
+                    const Icon(Icons.store_outlined),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -220,7 +228,7 @@ class ParametrosPage extends ConsumerWidget {
                                 'Minha oficina',
                             style: texto.titleMedium),
                         Text(
-                          'Estes dados aparecem nos comprovantes e orçamentos.',
+                          'A logo e estes dados aparecem no cabeçalho dos PDFs.',
                           style: texto.bodySmall
                               ?.copyWith(color: esquema.onSurfaceVariant),
                         ),
@@ -347,6 +355,41 @@ class _FormasPagamentoDialogState extends State<_FormasPagamentoDialog> {
   }
 }
 
+/// Logo inteira sobre fundo branco, como sai no papel.
+class _Logo extends ConsumerWidget {
+  const _Logo(
+      {this.bytes, this.caminho, required this.largura, required this.altura});
+
+  final Uint8List? bytes;
+  final String? caminho;
+  final double largura;
+  final double altura;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    Widget imagem(Uint8List b) => Image.memory(b,
+        fit: BoxFit.contain, semanticLabel: 'Logo da oficina');
+    return Container(
+      width: largura,
+      height: altura,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      child: bytes != null
+          ? imagem(bytes!)
+          : ref.watch(fotoProvider(caminho!)).when(
+                data: imagem,
+                loading: () => const SizedBox(),
+                error: (_, __) => const Icon(Icons.cloud_off_outlined,
+                    color: Color(0xFF6B7280)),
+              ),
+    );
+  }
+}
+
 class _OficinaSheet extends ConsumerStatefulWidget {
   const _OficinaSheet({required this.oficina});
 
@@ -370,6 +413,10 @@ class _OficinaSheetState extends ConsumerState<_OficinaSheet> {
 
   late final Json _aoAbrir;
 
+  /// Imagem escolhida agora; só é gravada no Salvar.
+  Uint8List? _novaLogo;
+  late String? _logo = widget.oficina.strN('logo_url');
+
   @override
   void initState() {
     super.initState();
@@ -392,13 +439,66 @@ class _OficinaSheetState extends ConsumerState<_OficinaSheet> {
         'endereco': vazioParaNulo(_endereco.text),
       };
 
+  Future<void> _escolherLogo() async {
+    final bytes = await pedirFoto(context, ref,
+        titulo: 'Logo da oficina', tamanho: fotoLogo);
+    if (bytes != null && mounted) setState(() => _novaLogo = bytes);
+  }
+
   Future<void> _salvar() async {
     if (!_chave.currentState!.validate()) return;
-    await ref
-        .read(armazemProvider)
-        .atualizar('oficinas', widget.oficina.str('id'),
-            camposAlterados(_aoAbrir, _dados()));
+    final armazem = ref.read(armazemProvider);
+    final id = widget.oficina.str('id');
+    final nova = _novaLogo;
+    final alteracoes = camposAlterados(_aoAbrir, _dados());
+    await armazem.emLote(() async {
+      if (nova != null) {
+        final caminho = novoCaminhoFoto(armazem,
+            oficinaId: id, pasta: 'logo', donoId: id);
+        await armazem.anexarFoto('oficinas', id, caminho, nova);
+        alteracoes['logo_url'] = caminho;
+      } else if (_logo != widget.oficina.strN('logo_url')) {
+        alteracoes['logo_url'] = null;
+      }
+      await armazem.atualizar('oficinas', id, alteracoes);
+    });
     if (mounted) Navigator.of(context).pop();
+  }
+
+  Widget _campoLogo(BuildContext context) {
+    final temLogo = _novaLogo != null || _logo != null;
+    final tema = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Logo', style: tema.textTheme.titleSmall),
+        Text('Aparece no cabeçalho dos PDFs. Prefira fundo branco.',
+            style: tema.textTheme.bodySmall
+                ?.copyWith(color: tema.colorScheme.onSurfaceVariant)),
+        if (temLogo) ...[
+          const SizedBox(height: 8),
+          _Logo(
+              bytes: _novaLogo, caminho: _logo, largura: 180, altura: 96),
+        ],
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _escolherLogo,
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: Text(temLogo ? 'Trocar logo' : 'Escolher logo'),
+            ),
+            if (temLogo)
+              TextButton.icon(
+                onPressed: () => setState(() => _novaLogo = _logo = null),
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Tirar logo'),
+              ),
+          ],
+        ),
+      ],
+    );
   }
 
   @override
@@ -416,6 +516,8 @@ class _OficinaSheetState extends ConsumerState<_OficinaSheet> {
               Text('Dados da oficina',
                   style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 12),
+              _campoLogo(context),
+              const SizedBox(height: 16),
               CampoTexto(controlador: _nome, rotulo: 'Nome', obrigatorio: true),
               CampoTexto(
                   controlador: _documento,

@@ -182,12 +182,18 @@ int valorItem(Json item, {String preco = 'valor_unitario_centavos'}) =>
 }
 
 /// Cabeçalho comum dos documentos com os dados da oficina.
-({String nome, String? documento, String? telefone, String? endereco})
-    dadosOficina(Json? oficina) => (
+({
+  String nome,
+  String? documento,
+  String? telefone,
+  String? endereco,
+  String? logo
+}) dadosOficina(Json? oficina) => (
           nome: oficina?.str('nome', 'Oficina') ?? 'Oficina',
           documento: oficina?.strN('documento'),
           telefone: oficina?.strN('telefone'),
           endereco: oficina?.strN('endereco'),
+          logo: oficina?.strN('logo_url'),
         );
 
 DocumentoComercial documentoDaOs({
@@ -213,6 +219,7 @@ DocumentoComercial documentoDaOs({
     documentoOficina: cab.documento,
     telefoneOficina: cab.telefone,
     enderecoOficina: cab.endereco,
+    logoOficina: cab.logo,
     identificador: numero == null ? codigoCurto(os.str('id')) : '#$numero',
     data: os.data('created_at') ?? DateTime.now(),
     cliente: cliente,
@@ -282,6 +289,7 @@ ReciboComissao reciboDaComissao({
     documentoOficina: cab.documento,
     telefoneOficina: cab.telefone,
     enderecoOficina: cab.endereco,
+    logoOficina: cab.logo,
     beneficiario: beneficiario,
     inicio: formatarDataIso(fechamento.strN('periodo_inicio')),
     fim: formatarDataIso(fechamento.strN('periodo_fim')),

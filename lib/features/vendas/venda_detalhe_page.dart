@@ -178,6 +178,7 @@ class VendaDetalhePage extends ConsumerWidget {
       documentoOficina: cab.documento,
       telefoneOficina: cab.telefone,
       enderecoOficina: cab.endereco,
+      logoOficina: cab.logo,
       identificador: identificadorVenda(venda),
       data: venda.data('concluida_em') ??
           venda.data('created_at') ??

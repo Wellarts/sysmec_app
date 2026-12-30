@@ -60,6 +60,8 @@ RelatorioFinanceiro _dezembro([List<Json>? lancamentos]) => montarRelatorio(
     );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('soma o período, com o primeiro e o último dia', () {
     final r = _dezembro();
     expect(r.entradas, 32000);

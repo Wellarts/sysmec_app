@@ -39,6 +39,7 @@ class DocumentoComercial {
     this.documentoOficina,
     this.telefoneOficina,
     this.enderecoOficina,
+    this.logoOficina,
     required this.identificador,
     required this.data,
     this.cliente,
@@ -59,6 +60,9 @@ class DocumentoComercial {
   final String? documentoOficina;
   final String? telefoneOficina;
   final String? enderecoOficina;
+
+  /// Caminho da logo no espaço de fotos.
+  final String? logoOficina;
   final String identificador;
   final DateTime data;
   final String? cliente;
@@ -141,6 +145,7 @@ class ReciboComissao {
     this.documentoOficina,
     this.telefoneOficina,
     this.enderecoOficina,
+    this.logoOficina,
     required this.beneficiario,
     required this.inicio,
     required this.fim,
@@ -153,6 +158,9 @@ class ReciboComissao {
   final String? documentoOficina;
   final String? telefoneOficina;
   final String? enderecoOficina;
+
+  /// Caminho da logo no espaço de fotos.
+  final String? logoOficina;
   final String beneficiario;
   final String inicio;
   final String fim;

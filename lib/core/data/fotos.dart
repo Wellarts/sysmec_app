@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../database/app_database.dart';
 import '../providers.dart';
 import '../sync/sync_engine.dart';
 import '../util/comprimir_foto.dart';
@@ -65,16 +67,28 @@ String novoCaminhoFoto(Armazem armazem,
     '$oficinaId/$pasta/$donoId/${armazem.novoId()}.jpg';
 
 /// Bytes de uma foto: do aparelho ou, se ainda não estiver aqui, do servidor.
-final fotoProvider =
-    FutureProvider.autoDispose.family<Uint8List, String>((ref, caminho) async {
-  final db = ref.watch(databaseProvider);
+final fotoProvider = FutureProvider.autoDispose.family<Uint8List, String>(
+    (ref, caminho) => _obter(
+        ref.watch(databaseProvider), () => ref.read(supabaseProvider), caminho));
+
+Future<Uint8List> _obter(
+    AppDatabase db, SupabaseClient Function() supabase, String caminho) async {
   final local = await db.obterFoto(caminho);
   if (local != null) return local;
-  final bytes = await ref
-      .watch(supabaseProvider)
-      .storage
-      .from(espacoFotos)
-      .download(caminho);
+  final bytes = await supabase().storage.from(espacoFotos).download(caminho);
   await db.guardarFoto(caminho, bytes);
   return bytes;
-});
+}
+
+/// Logo para um PDF. null se a oficina não tem ou se ela ainda não está neste
+/// aparelho e não há internet: o documento sai mesmo assim, sem a logo.
+Future<Uint8List?> carregarLogo(WidgetRef ref, String? caminho) async {
+  if (caminho == null) return null;
+  try {
+    return await _obter(
+            ref.read(databaseProvider), () => ref.read(supabaseProvider), caminho)
+        .timeout(const Duration(seconds: 8));
+  } catch (_) {
+    return null;
+  }
+}

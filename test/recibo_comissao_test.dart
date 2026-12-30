@@ -56,6 +56,8 @@ ReciboComissao _recibo(List<Json> comissoes) => reciboDaComissao(
     );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('mostra beneficiário, período, itens do fechamento e total', () {
     final r = _recibo(_comissoes);
     expect(r.beneficiario, 'Carlos Motor');

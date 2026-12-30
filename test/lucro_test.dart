@@ -114,6 +114,8 @@ List<(String, int, int)> _resumo(RelatorioLucro r) =>
     [for (final g in r.grupos) (g.nome, g.faturamento, g.lucro)];
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('ratear não perde nem cria centavos', () {
     expect(ratear(100, [1, 1, 1]), [33, 34, 33]);
     expect(ratear(-100, [1, 1, 1]).reduce((a, b) => a + b), -100);

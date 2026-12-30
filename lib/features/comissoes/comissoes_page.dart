@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -6,6 +8,7 @@ import '../../app/tema.dart';
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
 import '../../core/data/contas.dart';
+import '../../core/data/fotos.dart';
 import '../../core/providers.dart';
 import '../../core/sync/sync_providers.dart';
 import '../../core/ui/campos.dart';
@@ -118,6 +121,8 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
           'As comissões deste fechamento ainda não chegaram todas. Sincronize e tente de novo.');
       return;
     }
+    Future<Uint8List> pdf() async => gerarPdfRecibo(recibo,
+        logo: await carregarLogo(ref, recibo.logoOficina));
     await showDialog<void>(
       context: context,
       builder: (dialogo) => AlertDialog(
@@ -132,14 +137,12 @@ class _ComissoesPageState extends ConsumerState<ComissoesPage> {
               onPressed: () => Navigator.pop(dialogo),
               child: const Text('Voltar')),
           FilledButton.tonalIcon(
-            onPressed: () => imprimirPdf(
-                dialogo, recibo.nomeArquivo, () => gerarPdfRecibo(recibo)),
+            onPressed: () => imprimirPdf(dialogo, recibo.nomeArquivo, pdf),
             icon: const Icon(Icons.print_outlined),
             label: const Text('Imprimir'),
           ),
           FilledButton.tonalIcon(
-            onPressed: () => compartilharPdf(
-                dialogo, recibo.nomeArquivo, () => gerarPdfRecibo(recibo)),
+            onPressed: () => compartilharPdf(dialogo, recibo.nomeArquivo, pdf),
             icon: const Icon(Icons.picture_as_pdf_outlined),
             label: const Text('PDF'),
           ),

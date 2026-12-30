@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
+import '../../core/data/fotos.dart';
 import '../../core/sync/sync_providers.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
@@ -167,7 +168,8 @@ class _RelatoriosPageState extends ConsumerState<RelatoriosPage> {
         ),
         const SizedBox(height: 12),
         BotoesExportar(
-          pdf: () => gerarPdfRelatorio(r, oficina),
+          pdf: () async => gerarPdfRelatorio(r, oficina,
+              logo: await carregarLogo(ref, dadosOficina(oficina).logo)),
           nomePdf: r.nomeArquivo('pdf'),
           planilha: r.vazio ? null : () => gerarPlanilha(r),
           nomePlanilha: r.nomeArquivo('csv'),

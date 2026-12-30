@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
+import '../../core/data/fotos.dart';
 import '../../core/ui/cartao.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/relatorio_pdf.dart';
@@ -113,7 +114,8 @@ class _LucroTabState extends ConsumerState<LucroTab> {
         ),
         const SizedBox(height: 12),
         BotoesExportar(
-          pdf: () => gerarPdfLucro(r, periodo, oficina),
+          pdf: () async => gerarPdfLucro(r, periodo, oficina,
+              logo: await carregarLogo(ref, dadosOficina(oficina).logo)),
           nomePdf: arquivo('pdf'),
           planilha: vazio ? null : () => gerarPlanilhaLucro(r),
           nomePlanilha: arquivo('csv'),

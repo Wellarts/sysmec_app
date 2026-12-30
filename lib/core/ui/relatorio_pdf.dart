@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 
-import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../data/consultas.dart';
@@ -8,49 +7,14 @@ import '../util/formatos.dart';
 import '../util/json.dart';
 import '../util/lucro.dart';
 import '../util/relatorio.dart';
-import 'documento_pdf.dart';
-
-/// Tabela com a primeira linha de títulos, repetida em cada página. As colunas
-/// de [valores] ficam à direita; a última linha sai em negrito se [total].
-pw.Widget _tabela(List<List<String>> linhas,
-    {required List<double> larguras,
-    required Set<int> valores,
-    bool total = false}) {
-  return pw.Table(
-    border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
-    columnWidths: {
-      for (final (i, l) in larguras.indexed) i: pw.FlexColumnWidth(l)
-    },
-    children: [
-      for (final (n, linha) in linhas.indexed)
-        pw.TableRow(
-          repeat: n == 0,
-          decoration:
-              n == 0 ? const pw.BoxDecoration(color: PdfColors.grey200) : null,
-          children: [
-            for (final (i, texto) in linha.indexed)
-              celulaPdf(texto,
-                  negrito: n == 0 || (total && n == linhas.length - 1),
-                  alinhamento: valores.contains(i)
-                      ? pw.TextAlign.right
-                      : pw.TextAlign.left),
-          ],
-        ),
-    ],
-  );
-}
+import 'estilo_pdf.dart';
 
 /// Gera o PDF (A4) do relatório: resumo, categorias, contas e lançamentos.
 Future<Uint8List> gerarPdfRelatorio(
-    RelatorioFinanceiro r, Json? oficina) async {
-  final doc = pw.Document();
+    RelatorioFinanceiro r, Json? oficina,
+    {Uint8List? logo}) {
   final cab = dadosOficina(oficina);
-  pw.Widget titulo(String texto) => pw.Padding(
-        padding: const pw.EdgeInsets.only(top: 14, bottom: 6),
-        child: pw.Text(texto,
-            style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-      );
-  pw.Widget categorias(List<TotalCategoria> lista, int total) => _tabela([
+  pw.Widget categorias(List<TotalCategoria> lista, int total) => tabelaPdf([
         ['Categoria', 'Lançamentos', 'Valor'],
         for (final c in lista)
           [c.nome, '${c.quantidade}', formatarMoeda(c.centavos)],
@@ -61,43 +25,35 @@ Future<Uint8List> gerarPdfRelatorio(
         ],
       ], larguras: const [5, 2, 2.5], valores: const {1, 2}, total: true);
 
-  doc.addPage(
-    pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(32),
-      maxPages: 1000,
-      footer: (c) => pw.Align(
-        alignment: pw.Alignment.centerRight,
-        child: pw.Text('Página ${c.pageNumber} de ${c.pagesCount}',
-            style: const pw.TextStyle(fontSize: 8)),
-      ),
-      build: (_) => [
-        ...cabecalhoPdf(cab.nome, cab.documento, cab.telefone, cab.endereco),
-        pw.Text('Relatório financeiro',
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
-        pw.Text('Período: ${r.periodo}',
-            style: const pw.TextStyle(fontSize: 10)),
-        pw.Text('Gerado em ${formatarDataHora(DateTime.now())}',
-            style: const pw.TextStyle(fontSize: 10)),
-        titulo('Resumo'),
-        _tabela([
-          ['Entradas', 'Saídas', 'Resultado'],
-          [
-            formatarMoeda(r.entradas),
-            formatarMoeda(r.saidas),
-            formatarMoeda(r.resultado)
-          ],
-        ], larguras: const [1, 1, 1], valores: const {0, 1, 2}),
+  return montarPdf(
+    oficina: (
+      nome: cab.nome,
+      documento: cab.documento,
+      telefone: cab.telefone,
+      endereco: cab.endereco
+    ),
+    logo: logo,
+    titulo: 'Relatório financeiro',
+    detalhes: [
+      'Período: ${r.periodo}',
+      'Gerado em ${formatarDataHora(DateTime.now())}',
+    ],
+    corpo: [
+        quadroPdf([
+          ('Entradas', formatarMoeda(r.entradas)),
+          ('Saídas', formatarMoeda(r.saidas)),
+          ('Resultado', formatarMoeda(r.resultado)),
+        ], destaque: true),
         if (r.entradasPorCategoria.isNotEmpty) ...[
-          titulo('Entradas por categoria'),
+          tituloPdf('Entradas por categoria'),
           categorias(r.entradasPorCategoria, r.entradas),
         ],
         if (r.saidasPorCategoria.isNotEmpty) ...[
-          titulo('Saídas por categoria'),
+          tituloPdf('Saídas por categoria'),
           categorias(r.saidasPorCategoria, r.saidas),
         ],
-        titulo('Por conta'),
-        _tabela([
+        tituloPdf('Por conta'),
+        tabelaPdf([
           ['Conta', 'Saldo antes', 'Entradas', 'Saídas', 'Saldo no fim'],
           for (final c in r.contas)
             [
@@ -114,14 +70,13 @@ Future<Uint8List> gerarPdfRelatorio(
             child: pw.Text(
                 'Inclui ${formatarMoeda(r.transferido)} transferidos entre contas, '
                 'que não contam no resumo.',
-                style: const pw.TextStyle(fontSize: 9)),
+                style: estiloApoioPdf),
           ),
-        titulo('Lançamentos'),
+        tituloPdf('Lançamentos'),
         if (r.vazio)
-          pw.Text('Sem lançamentos no período.',
-              style: const pw.TextStyle(fontSize: 10))
+          pw.Text('Sem lançamentos no período.')
         else
-          _tabela([
+          tabelaPdf([
             ['Data', 'Descrição', 'Conta', 'Entrada', 'Saída'],
             for (final l in r.lancamentos)
               [
@@ -136,10 +91,8 @@ Future<Uint8List> gerarPdfRelatorio(
                     : formatarMoeda(l.inteiro('valor_centavos')),
               ],
           ], larguras: const [1.7, 4, 2.2, 2, 2], valores: const {3, 4}),
-      ],
-    ),
+    ],
   );
-  return doc.save();
 }
 
 /// Como o lucro é calculado. Vai na tela e no PDF.
@@ -155,8 +108,8 @@ const avisoSemCusto =
 
 /// Gera o PDF (A4 deitado) de um relatório de lucro.
 Future<Uint8List> gerarPdfLucro(
-    RelatorioLucro r, String periodo, Json? oficina) async {
-  final doc = pw.Document();
+    RelatorioLucro r, String periodo, Json? oficina,
+    {Uint8List? logo}) {
   final cab = dadosOficina(oficina);
   List<String> valores(GrupoLucro g) => [
         for (final v in [g.faturamento, g.custo, g.comissao, g.taxa, g.lucro])
@@ -166,28 +119,23 @@ Future<Uint8List> gerarPdfLucro(
   final documentos = r.visao == VisaoLucro.documentos;
   // Num ranking, o total de todos não é a soma das linhas mostradas.
   final rotuloTotal = r.visao.limite == null ? 'Total' : 'Total de todos';
-  const pequena = pw.TextStyle(fontSize: 9);
-  doc.addPage(
-    pw.MultiPage(
-      pageFormat: PdfPageFormat.a4.landscape,
-      margin: const pw.EdgeInsets.all(32),
-      maxPages: 1000,
-      footer: (c) => pw.Align(
-        alignment: pw.Alignment.centerRight,
-        child: pw.Text('Página ${c.pageNumber} de ${c.pagesCount}',
-            style: const pw.TextStyle(fontSize: 8)),
-      ),
-      build: (_) => [
-        ...cabecalhoPdf(cab.nome, cab.documento, cab.telefone, cab.endereco),
-        pw.Text(r.visao.titulo,
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
-        pw.Text(
-            'Período: $periodo · em ordem de ${r.ordem.rotulo.toLowerCase()}',
-            style: const pw.TextStyle(fontSize: 10)),
-        pw.Text('Gerado em ${formatarDataHora(DateTime.now())}',
-            style: const pw.TextStyle(fontSize: 10)),
-        pw.SizedBox(height: 12),
-        _tabela([
+  return montarPdf(
+    oficina: (
+      nome: cab.nome,
+      documento: cab.documento,
+      telefone: cab.telefone,
+      endereco: cab.endereco
+    ),
+    logo: logo,
+    deitado: true,
+    titulo: r.visao.titulo,
+    detalhes: [
+      'Período: $periodo',
+      'Em ordem de ${r.ordem.rotulo.toLowerCase()}',
+      'Gerado em ${formatarDataHora(DateTime.now())}',
+    ],
+    corpo: [
+        tabelaPdf([
           colunasLucro(r.visao),
           for (final g in r.grupos)
             [
@@ -212,13 +160,11 @@ Future<Uint8List> gerarPdfLucro(
             total: true),
         pw.SizedBox(height: 8),
         if (r.fora != null)
-          pw.Text(textoFora(r)!, style: pequena),
-        if (r.total.semCusto) pw.Text('* $avisoSemCusto', style: pequena),
-        pw.Text(explicacaoLucro, style: pequena),
-      ],
-    ),
+          pw.Text(textoFora(r)!, style: estiloApoioPdf),
+        if (r.total.semCusto) pw.Text('* $avisoSemCusto', style: estiloApoioPdf),
+        pw.Text(explicacaoLucro, style: estiloApoioPdf),
+    ],
   );
-  return doc.save();
 }
 
 /// O que entra no total sem aparecer na lista, por não ter dono informado.
