@@ -188,11 +188,10 @@ Menu → **Excluir conta** (`lib/features/conta`). Pede a senha e só funciona c
 
 ## Site e lojas
 
-- `site/` é o site de divulgação: páginas estáticas, sem compilação. Para publicar, envie a pasta inteira para a
-  hospedagem. O endereço `sysmec.wsys-app.com.br` é do painel, então o site precisa de outro.
-- O APK do site fica em `site/baixar/` e **não vai para o Git**. A cada versão: gere o APK, copie para lá e atualize
-  nome, tamanho, versão e SHA-256 em `site/index.html`.
-- Ao mudar `site/privacidade.html`, atualize a data no começo da página. Quando houver CNPJ, inclua-o em "Quem é o responsável".
+- O site de divulgação e a política de privacidade ficam no projeto do painel (`C:\laragon\www\painel`, pasta
+  `public/site`) e são publicados com ele, em `https://sysmec.wsys-app.com.br/site/`. O README do painel explica como
+  atualizar o APK e a página a cada versão.
+- Em `privacidade.html`, quando houver CNPJ, inclua-o em "Quem é o responsável".
 - `loja/microsoft/` tem o passo a passo, os textos e as imagens da Microsoft Store.
 - As imagens das telas são geradas com dados fictícios por `flutter test tool/capturas_test.dart`.
 

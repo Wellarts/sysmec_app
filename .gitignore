@@ -6,8 +6,5 @@ build/
 .idea/
 *.iml
 
-# APK do site: grande demais para o Git. Copie de build/entrega antes de publicar.
-site/baixar/*.apk
-
 # Restos da compilação do Android
 android/.kotlin/
