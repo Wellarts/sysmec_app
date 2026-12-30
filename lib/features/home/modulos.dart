@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../assinatura/assinatura_page.dart';
 import '../auth/perfil.dart';
 import '../clientes/clientes_page.dart';
 import '../comissoes/comissoes_page.dart';
@@ -118,6 +119,12 @@ final _todos = <Modulo>[
     icone: Icons.tune,
     funcoes: {Funcao.admin},
     conteudo: (perfil) => ParametrosPage(perfil: perfil),
+  ),
+  Modulo(
+    titulo: 'Assinatura',
+    icone: Icons.workspace_premium_outlined,
+    funcoes: {Funcao.admin},
+    conteudo: (perfil) => AssinaturaPage(perfil: perfil),
   ),
 ];
 

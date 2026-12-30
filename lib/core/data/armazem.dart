@@ -110,8 +110,9 @@ class Armazem {
   }
 
   Future<void> _enfileirar(
-      String tabela, String id, String operacao, Json payload) {
-    return _db.into(_db.syncOutbox).insert(
+      String tabela, String id, String operacao, Json payload) async {
+    await _db.exigirAssinatura(tabela);
+    await _db.into(_db.syncOutbox).insert(
           SyncOutboxCompanion.insert(
             tabela: tabela,
             registroId: id,

@@ -24,7 +24,8 @@ const espacoFotos = 'fotos';
 ///  * Registros com alteração local pendente não são sobrescritos pelo servidor.
 ///
 /// Códigos de erro do servidor tratados aqui:
-///  * P0402 (assinatura suspensa): a fila espera, nada é descartado;
+///  * P0402 (assinatura suspensa): a fila espera, nada é descartado, e o
+///    recebimento continua (é por ele que o app sabe que a assinatura voltou);
 ///  * demais erros de regra (ex.: P0403 limite do plano, estoque insuficiente):
 ///    a operação vai para 'erro', aparece no painel de pendências e o registro
 ///    local volta a ser o do servidor (ou some, se não existir lá).
@@ -104,7 +105,7 @@ class SyncEngine {
         }
       }
     } catch (e) {
-      // Sem rede, sessão expirada ou assinatura suspensa: tenta na próxima rodada.
+      // Sem rede ou sessão expirada: tenta na próxima rodada.
       debugPrint('Sincronização interrompida: $e');
     }
   }
@@ -181,8 +182,10 @@ class SyncEngine {
         await (_db.delete(_db.syncOutbox)..where((o) => o.id.equals(item.id)))
             .go();
       } on PostgrestException catch (e) {
-        // Sessão expirada ou assinatura suspensa: interrompe sem marcar erro.
-        if (_sessaoExpirada(e) || e.code == 'P0402') rethrow;
+        // Sessão expirada: interrompe sem marcar erro.
+        if (_sessaoExpirada(e)) rethrow;
+        // Assinatura suspensa: a fila espera, mas a consulta segue atualizada.
+        if (e.code == 'P0402') return;
         // Desativado no meio do envio: guarda a fila em vez de marcar erro.
         if (await _desativado()) throw StateError('usuário desativado');
         // Regra de negócio ou permissão: marca a operação e segue com a fila.

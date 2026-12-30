@@ -5,6 +5,9 @@ import '../features/auth/auth_gate.dart';
 import 'tema.dart';
 import 'tema_modo.dart';
 
+/// Para mostrar um aviso sem depender da tela aberta.
+final mensageiroApp = GlobalKey<ScaffoldMessengerState>();
+
 class SysMecApp extends ConsumerWidget {
   const SysMecApp({super.key});
 
@@ -12,6 +15,7 @@ class SysMecApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
       title: 'SysMec',
+      scaffoldMessengerKey: mensageiroApp,
       debugShowCheckedModeBanner: false,
       theme: construirTema(Brightness.light),
       darkTheme: construirTema(Brightness.dark),

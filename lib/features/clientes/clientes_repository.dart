@@ -145,8 +145,9 @@ class ClientesRepository {
   }
 
   Future<void> _enfileirar(
-      String registroId, String operacao, Map<String, dynamic> payload) {
-    return _db.into(_db.syncOutbox).insert(
+      String registroId, String operacao, Map<String, dynamic> payload) async {
+    await _db.exigirAssinatura('clientes');
+    await _db.into(_db.syncOutbox).insert(
           SyncOutboxCompanion.insert(
             tabela: 'clientes',
             registroId: registroId,

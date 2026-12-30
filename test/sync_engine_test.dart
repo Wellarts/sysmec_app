@@ -41,6 +41,7 @@ void main() {
   late SyncEngine motor;
   late List<Object?> vendasRecebidas;
   var recusar = false;
+  var suspensa = false;
   var desativado = false;
   int? erroUsuario;
   String? codigoUsuario;
@@ -61,6 +62,7 @@ void main() {
     statusFoto = 200;
     chegadas = [];
     recusar = false;
+    suspensa = false;
     desativado = false;
     erroUsuario = null;
     codigoUsuario = null;
@@ -82,7 +84,10 @@ void main() {
             : {'statusCode': '$statusFoto', 'error': 'e', 'message': 'm'}));
       } else if (pedido.uri.path.endsWith('/rpc/registrar_venda')) {
         vendasRecebidas.add(jsonDecode(corpo));
-        if (recusar) {
+        if (suspensa) {
+          resposta.statusCode = 400;
+          resposta.write(jsonEncode({'code': 'P0402', 'message': 'suspensa'}));
+        } else if (recusar) {
           resposta.statusCode = 400;
           resposta.write(jsonEncode({
             'code': 'P0001',
@@ -177,6 +182,21 @@ void main() {
     expect(await armazem.obter('recebimentos', 'r1'), isNull);
 
     await motor.descartar(item);
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
+
+  test('assinatura suspensa: a fila espera e o app continua recebendo',
+      () async {
+    suspensa = true;
+    osRepassada = true;
+    final completo = SyncEngine(db, cliente, tabelas: const ['ordens_servico']);
+    await completo.sincronizar();
+    expect((await db.select(db.syncOutbox).getSingle()).status, 'pendente');
+    expect(await armazem.obter('vendas', 'v1'), isNotNull);
+    expect(await armazem.obter('ordens_servico', 'os6'), isNotNull);
+
+    suspensa = false;
+    await completo.sincronizar();
     expect(await db.select(db.syncOutbox).get(), isEmpty);
   });
 

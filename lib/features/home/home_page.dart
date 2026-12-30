@@ -8,6 +8,7 @@ import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
 import '../../core/sync/status_sync.dart';
 import '../../core/sync/sync_providers.dart';
+import '../assinatura/faixa_assinatura.dart';
 import '../auth/perfil.dart';
 import '../auth/alterar_senha_page.dart';
 import '../auth/sair.dart';
@@ -104,6 +105,21 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Widget _conteudo() {
+    final assinatura = _prontos.indexWhere((m) => m.titulo == 'Assinatura');
+    return Column(
+      children: [
+        FaixaAssinatura(
+          perfil: widget.perfil,
+          aoTocar: assinatura < 0 || _indice == assinatura + 1
+              ? null
+              : () => _ir(assinatura + 1),
+        ),
+        Expanded(child: _pagina()),
+      ],
+    );
+  }
+
+  Widget _pagina() {
     if (_indice == 0) {
       return InicioPage(
         perfil: widget.perfil,

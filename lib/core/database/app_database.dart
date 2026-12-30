@@ -5,6 +5,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:path_provider/path_provider.dart';
 
+import '../util/assinatura.dart';
 import '../util/json.dart';
 
 part 'app_database.g.dart';
@@ -162,6 +163,24 @@ class AppDatabase extends _$AppDatabase {
           .go();
 
   // --- fila de saída ------------------------------------------------------------
+
+  /// Com a assinatura suspensa o servidor não aceita gravações, então o aparelho
+  /// também não: senão o trabalho ficaria só nele. Chame dentro da transação, para
+  /// desfazer a cópia local. Usuários ficam livres: o administrador pode precisar
+  /// desativar alguém para caber em um plano menor.
+  Future<void> exigirAssinatura(String tabela) async {
+    if (tabela == 'usuarios') return;
+    final linha = await (select(registros)
+          ..where((r) =>
+              r.tabela.equals('assinaturas') & r.apagado.equals(false))
+          ..limit(1))
+        .getSingleOrNull();
+    final assinatura =
+        Assinatura.ler(linha == null ? null : jsonDecode(linha.dados) as Json);
+    if (assinatura?.situacao(DateTime.now()) == SituacaoAssinatura.suspensa) {
+      throw const AssinaturaSuspensa();
+    }
+  }
 
   Future<void> descartarOutbox(int id) =>
       (delete(syncOutbox)..where((o) => o.id.equals(id))).go();

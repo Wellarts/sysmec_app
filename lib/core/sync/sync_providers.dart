@@ -8,6 +8,7 @@ import '../providers.dart';
 import 'sync_engine.dart';
 
 const _comuns = [
+  'assinaturas',
   'oficinas',
   'usuarios',
   'parametros',
@@ -32,6 +33,7 @@ const _vendas = [
 ];
 const _balcao = ['fornecedores', ..._vendas];
 const _gestao = [
+  'planos',
   'transferencias',
   'pagamentos',
   'categorias_despesa',

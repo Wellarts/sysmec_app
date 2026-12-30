@@ -32,6 +32,7 @@ Todos funcionam offline (leem do banco local e gravam numa fila que sincroniza d
 | Comissões | todos (cada um vê as suas) | totais por situação; admin **aprova e fecha período (online)** |
 | Mecânicos e usuários | admin | mecânicos com regra de comissão, função e situação dos usuários, **convites (online)** |
 | Parâmetros | admin | regras da oficina e dados que saem nos comprovantes; **alterar parâmetros é online** |
+| Assinatura | admin | plano, validade, usuários ativos e os planos (preços só no computador); contratar e pagar é fora do app |
 
 O ícone de nuvem na barra mostra o estado da sincronização. Tocando nele abre o painel com
 o que o servidor **rejeitou e o motivo** (por exemplo, estoque insuficiente ou desconto acima
@@ -139,6 +140,23 @@ test/clientes_repository_test.dart
    fila e sobem **antes** do registro que aponta para elas. Ficam no espaço fechado `fotos`
    do Storage. O app não apaga fotos de lá: trocar ou tirar só desfaz a ligação.
 
+## Assinatura da oficina (migração 031)
+
+| Plano | Usuários ativos | Mensal | Anual |
+|---|---|---|---|
+| Essencial | 2 | R$ 69,90 | R$ 699,00 |
+| Profissional | 5 | R$ 119,90 | R$ 1.199,00 |
+| Equipe | 15 | R$ 189,90 | R$ 1.899,00 |
+
+- Oficina nova: 14 dias de teste no Profissional. As que já existiam na migração: 60 dias.
+- Pagamento vencido: 7 dias de tolerância. Depois disso, ou no fim do teste, a oficina **só consulta**:
+  o servidor recusa gravações com `P0402`, o app também não grava, e a fila espera sem perder nada.
+- Passar do limite de usuários é recusado com `P0403`. Para um plano menor, o admin desativa antes quem sai.
+- O painel registra o pagamento recebido com `painel.registrar_pagamento_assinatura` e corrige com
+  `painel.ajustar_assinatura`. As situações ficam em `painel.v_assinaturas`.
+- Para mudar um preço, altere a tabela `planos`.
+- Tabela nova com `oficina_id` precisa do gatilho `trg_exigir_assinatura` (veja a 031).
+
 ## Limitações conhecidas
 
 - **Nada disto foi compilado nem executado** (o ambiente de geração não tem Flutter). Foram
@@ -152,12 +170,12 @@ test/clientes_repository_test.dart
   podem falhar em cascata; use o painel para reenviar ou descartar na ordem.
 - Usuário desativado: o banco aceita o envio das pendências por 8 dias, mas o app ainda não chama
   essa função.
-- Assinaturas e planos (migração 009 do banco) ainda não têm tela no app.
+- A cobrança da assinatura é manual: não há integração com Pix, boleto ou cartão.
 - Comprovante em PDF A4; impressão térmica de 58 ou 80 mm ainda não foi ajustada.
 
 ## Próximos passos sugeridos
 
 1. Rodar, corrigir o que o compilador apontar e testar o fluxo completo: cliente, veículo, OS,
    peça, venda, recebimento e comissão.
-2. Tela de plano e assinatura (depois de aplicar a migração 009 e publicar as funções de cobrança).
+2. Telas de assinatura no painel e cobrança automática.
 3. Impressão térmica.

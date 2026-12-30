@@ -186,9 +186,6 @@ class _UsuariosTab extends ConsumerWidget {
                       Etiqueta(
                           rotulosFuncao[u.str('funcao')] ?? u.str('funcao'),
                           tom: TomEtiqueta.destaque),
-                      if (u.flag('desativado_por_plano'))
-                        const Etiqueta('Inativo pelo plano',
-                            tom: TomEtiqueta.alerta),
                     ]),
                   ],
                 ),
