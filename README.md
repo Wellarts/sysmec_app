@@ -192,6 +192,9 @@ Menu → **Excluir conta** (`lib/features/conta`). Pede a senha e só funciona c
   `public/site`) e são publicados com ele, em `https://sysmec.wsys-app.com.br/site/`. O README do painel explica como
   atualizar o APK e a página a cada versão.
 - Em `privacidade.html`, quando houver CNPJ, inclua-o em "Quem é o responsável".
+- Instalador do Windows ([Inno Setup 6](https://jrsoftware.org/isinfo.php)): extraia `SysMec-<versão>-Windows.zip` em `build/instalador` (pasta vazia) e rode
+  `ISCC.exe /DVersao=<versão> windows\instalador\sysmec.iss`. Ele sai em `build/entrega`, sem assinatura digital, por
+  isso o Windows mostra um aviso ao abrir. Copie-o para `public/site/baixar` do painel.
 - `loja/microsoft/` tem o passo a passo, os textos e as imagens da Microsoft Store.
 - As imagens das telas são geradas com dados fictícios por `flutter test tool/capturas_test.dart`.
 

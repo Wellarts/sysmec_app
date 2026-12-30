@@ -19,8 +19,8 @@
 4. Gere o pacote: `dart run msix:create`. Ele sai em `build/entrega`.
 5. No envio, suba o `.msix`, as imagens desta pasta e os textos abaixo.
 6. Declare que a cobrança é feita fora da loja e informe a conta de demonstração nas notas de certificação.
-7. Aprovado o app, troque o botão "Windows: em breve" em `public/site/index.html` (projeto do painel) pelo link da loja (o modelo está
-   em um comentário ao lado) e atualize o trecho "Instalar no Windows".
+7. Aprovado o app, troque o download do instalador em `public/site/index.html` (projeto do painel) pelo link da loja
+   e atualize os passos de "Instalar no Windows".
 
 O pacote feito para a loja não instala com dois cliques: quem assina é a Microsoft, depois da aprovação.
 
