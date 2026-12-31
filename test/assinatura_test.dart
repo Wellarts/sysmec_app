@@ -253,6 +253,40 @@ void main() {
       await fechar(t);
     });
 
+    for (final tamanho in const [Size(360, 740), Size(1100, 700)]) {
+      testWidgets('menu: política de privacidade ($tamanho)', (t) async {
+        final abertos = <String>[];
+        const canal = MethodChannel('plugins.flutter.io/url_launcher');
+        t.binding.defaultBinaryMessenger.setMockMethodCallHandler(canal,
+            (c) async {
+          abertos.add((c.arguments as Map)['url'] as String);
+          return true;
+        });
+        addTearDown(() => t.binding.defaultBinaryMessenger
+            .setMockMethodCallHandler(canal, null));
+        // A fonte dos testes é bem mais larga que a real e não cabe na gaveta.
+        t.platformDispatcher.textScaleFactorTestValue = 0.6;
+        addTearDown(t.platformDispatcher.clearAllTestValues);
+        await abrir(t, _linha(30), tamanho: tamanho);
+        final link = find.text(
+            tamanho.width < 840 ? 'Política de privacidade' : 'Privacidade');
+        if (tamanho.width < 840) {
+          await t.tap(find.text('Menu'));
+          await t.pumpAndSettle();
+          await t.scrollUntilVisible(link, 200,
+              scrollable: find.descendant(
+                  of: find.byType(NavigationDrawer),
+                  matching: find.byType(Scrollable)));
+        }
+        await t.tap(link);
+        await t.pumpAndSettle();
+        expect(abertos,
+            ['https://sysmec.wsys-app.com.br/site/privacidade.html']);
+        expect(t.takeException(), isNull);
+        await fechar(t);
+      });
+    }
+
     testWidgets('renovação no celular: abre a página de pagamento', (t) async {
       final abertos = <String>[];
       const canal = MethodChannel('plugins.flutter.io/url_launcher');
