@@ -14,6 +14,8 @@ import 'package:sysmec/core/sync/sync_engine.dart';
 import 'package:sysmec/core/sync/sync_providers.dart';
 import 'package:sysmec/core/util/assinatura.dart';
 import 'package:sysmec/core/util/formatos.dart';
+import 'package:sysmec/features/assinatura/assinatura_page.dart';
+import 'package:sysmec/features/assinatura/cobranca.dart';
 import 'package:sysmec/features/auth/perfil.dart';
 import 'package:sysmec/features/clientes/clientes_repository.dart';
 import 'package:sysmec/features/home/home_page.dart';
@@ -110,7 +112,8 @@ void main() {
   group('telas', () {
     Future<void> abrir(WidgetTester t, Map<String, dynamic>? assinatura,
         {Funcao funcao = Funcao.admin,
-        Size tamanho = const Size(1200, 1400)}) async {
+        Size tamanho = const Size(1200, 1400),
+        Object? cobranca = 'sem internet'}) async {
       t.view.physicalSize = tamanho;
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
@@ -143,6 +146,9 @@ void main() {
           supabaseProvider.overrideWithValue(cliente),
           syncEngineProvider.overrideWithValue(SyncEngine(db, cliente)),
           armazemProvider.overrideWithValue(Armazem(db, aoMudar: () {})),
+          cobrancaProvider.overrideWith((ref) async => cobranca is String
+              ? throw Exception(cobranca)
+              : cobranca as Map<String, dynamic>?),
         ],
         child: MaterialApp(
           home: HomePage(
@@ -169,17 +175,114 @@ void main() {
       expect(find.text('1 de 2 usuários ativos.'), findsOneWidget);
       expect(find.text(r'R$ 69,90 por mês'), findsOneWidget);
       expect(find.text(r'ou R$ 1.199,00 por ano'), findsOneWidget);
+      expect(find.text('Contratar'), findsNothing, reason: 'sem internet');
       expect(t.takeException(), isNull);
       await fechar(t);
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('no celular a tela não mostra preços', (t) async {
+    const renovacao = {
+      'plano_id': 'profissional',
+      'ciclo': 'mensal',
+      'valor_centavos': 11990,
+      'cobranca': {
+        'situacao': 'aguardando',
+        'valor_centavos': 11990,
+        'vencimento': '2027-01-20',
+        'link': 'https://asaas.test/i/1',
+      },
+    };
+
+    testWidgets('contratar no computador: escolhe o período e exige o documento',
+        (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await abrir(t, _linha(-2), cobranca: null);
+      await t.tap(find.textContaining('Assinatura vencida'));
+      await t.pumpAndSettle();
+      expect(find.text('Renovação automática'), findsNothing);
+      await t.tap(find.text('Contratar').last);
+      await t.pumpAndSettle();
+      expect(find.text(r'R$ 119,90 por mês.'), findsOneWidget);
+      await t.tap(find.text('Anual'));
+      await t.pumpAndSettle();
+      expect(find.text(r'R$ 1.199,00 por ano.'), findsOneWidget);
+      await t.enterText(find.byType(TextFormField).last, '11111111111');
+      await t.tap(find.text('Ir para o pagamento'));
+      await t.pumpAndSettle();
+      expect(find.text('CPF inválido'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await fechar(t);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('renovação contratada: paga no computador', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await abrir(t, _linha(-2), cobranca: renovacao);
+      await t.tap(find.textContaining('Assinatura vencida'));
+      await t.pumpAndSettle();
+      expect(find.text(r'Plano Profissional mensal, R$ 119,90.'), findsOneWidget);
+      expect(find.textContaining('vence em 20/01/2027'), findsOneWidget);
+      expect(find.text('Pagar'), findsOneWidget);
+      expect(find.text('Mudar'), findsNWidgets(2));
+      await fechar(t);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    test('preço e pagamento só somem na versão das lojas de celular', () {
+      for (final p in [TargetPlatform.android, TargetPlatform.iOS]) {
+        expect(mostraPrecos(p), isTrue);
+        expect(mostraPrecos(p, loja: true), isFalse);
+      }
+      expect(mostraPrecos(TargetPlatform.windows, loja: true), isTrue);
+    });
+
+    testWidgets('contratar no celular cabe na tela', (t) async {
+      await abrir(t, _linha(-8),
+          tamanho: const Size(360, 640), cobranca: null);
+      await t.tap(find.textContaining('Assinatura suspensa'));
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(find.text('Contratar').first, 200,
+          scrollable: find.byType(Scrollable).first);
+      await t.ensureVisible(find.text('Contratar').first);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Contratar').first);
+      await t.pumpAndSettle();
+      expect(find.text(r'R$ 69,90 por mês.'), findsOneWidget);
+      expect(find.text('Ir para o pagamento').hitTestable(), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await fechar(t);
+    });
+
+    testWidgets('renovação no celular: abre a página de pagamento', (t) async {
+      final abertos = <String>[];
+      const canal = MethodChannel('plugins.flutter.io/url_launcher');
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(canal,
+          (c) async {
+        abertos.add((c.arguments as Map)['url'] as String);
+        return true;
+      });
+      addTearDown(() => t.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(canal, null));
+      await abrir(t, _linha(-8),
+          tamanho: const Size(360, 800), cobranca: renovacao);
+      await t.tap(find.textContaining('Assinatura suspensa'));
+      await t.pumpAndSettle();
+      expect(find.text('Cancelar renovação'), findsOneWidget);
+      expect(find.text(r'Plano Profissional mensal, R$ 119,90.'), findsOneWidget);
+      await t.tap(find.text('Pagar'));
+      await t.pumpAndSettle();
+      expect(abertos, ['https://asaas.test/i/1']);
+      expect(t.takeException(), isNull);
+      await fechar(t);
+    });
+
+    testWidgets('no celular, sem internet: preços e contato, sem contratar', (t) async {
       await abrir(t, _linha(-8), tamanho: const Size(360, 800));
       await t.tap(find.textContaining('Assinatura suspensa'));
       await t.pumpAndSettle();
       expect(find.text('Suspensa'), findsOneWidget);
-      expect(find.textContaining(r'R$'), findsNothing);
+      expect(find.text(r'R$ 69,90 por mês'), findsOneWidget);
+      expect(find.text('Contratar'), findsNothing);
 
       String? copiado;
       t.binding.defaultBinaryMessenger.setMockMethodCallHandler(

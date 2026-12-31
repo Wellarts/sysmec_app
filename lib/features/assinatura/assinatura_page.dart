@@ -11,20 +11,26 @@ import '../../core/util/assinatura.dart';
 import '../../core/util/formatos.dart';
 import '../../core/util/json.dart';
 import '../auth/perfil.dart';
+import 'cobranca.dart';
 import 'faixa_assinatura.dart';
 
 /// Contato da equipe do SysMec.
 const emailContato = 'sysmecapp@gmail.com';
 
-/// Os preços só aparecem no computador. Google e Apple têm regras para o app que
-/// mostra o preço de uma assinatura vendida fora da loja.
-bool mostraPrecos(TargetPlatform plataforma) => switch (plataforma) {
-      TargetPlatform.android || TargetPlatform.iOS => false,
+/// Versão para a Play Store ou a App Store: compile com
+/// `--dart-define=LOJA_CELULAR=true`. O APK do site não usa.
+const _lojaCelular = bool.fromEnvironment('LOJA_CELULAR');
+
+/// Preços, contratação e pagamento. Só ficam de fora no celular quando a versão é
+/// de [loja]: Google e Apple restringem a assinatura paga por fora.
+bool mostraPrecos(TargetPlatform plataforma, {bool loja = _lojaCelular}) =>
+    switch (plataforma) {
+      TargetPlatform.android || TargetPlatform.iOS => !loja,
       _ => true,
     };
 
 /// Assinatura da oficina (somente admin): plano, validade, usuários e os planos.
-/// Só mostra: a contratação e o pagamento são feitos fora do app.
+/// Contrata e leva à página de pagamento do Asaas (veja [mostraPrecos]).
 class AssinaturaPage extends ConsumerWidget {
   const AssinaturaPage({super.key, required this.perfil});
 
@@ -45,6 +51,10 @@ class AssinaturaPage extends ConsumerWidget {
         lerTabela(ref, 'usuarios').where((u) => u.flag('ativo')).length;
     final precos = mostraPrecos(defaultTargetPlatform);
     final texto = Theme.of(context).textTheme;
+    // Sem internet, fica só o que já está no aparelho.
+    final cobranca = ref.watch(cobrancaProvider);
+    final renovacao = cobranca.hasError ? null : cobranca.valueOrNull;
+    final contrata = precos && cobranca.hasValue && !cobranca.hasError;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
@@ -55,6 +65,18 @@ class AssinaturaPage extends ConsumerWidget {
               planos.where((p) => p.str('id') == assinatura.planoId).firstOrNull,
           ativos: ativos,
         ),
+        if (renovacao != null) ...[
+          const SizedBox(height: 12),
+          CartaoCobranca(
+            dados: renovacao,
+            nomePlano: planos
+                    .where((p) => p.str('id') == renovacao.str('plano_id'))
+                    .firstOrNull
+                    ?.str('nome') ??
+                '',
+            precos: precos,
+          ),
+        ],
         const SizedBox(height: 20),
         Text('Planos',
             style: texto.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
@@ -65,12 +87,19 @@ class AssinaturaPage extends ConsumerWidget {
           _Plano(
               plano: p,
               atual: p.str('id') == assinatura.planoId,
-              precos: precos),
+              precos: precos,
+              rotuloContratar: renovacao == null ? 'Contratar' : 'Mudar',
+              aoContratar: !contrata
+                  ? null
+                  : () => showDialog<void>(
+                      context: context,
+                      builder: (_) => ContratarDialog(
+                          plano: p, troca: renovacao != null))),
           const SizedBox(height: 8),
         ],
         const SizedBox(height: 8),
-        const Text(
-            'Para contratar, renovar ou mudar de plano, fale com a equipe do '
+        Text(
+            '${contrata ? 'Dúvidas sobre a assinatura? Fale com a equipe do ' : 'Para contratar, renovar ou mudar de plano, fale com a equipe do '}'
             'SysMec. Antes de ir para um plano menor, desative em "Mecânicos e '
             'usuários" quem não vai continuar.'),
         const SizedBox(height: 12),
@@ -187,11 +216,19 @@ class _Atual extends StatelessWidget {
 
 class _Plano extends StatelessWidget {
   const _Plano(
-      {required this.plano, required this.atual, required this.precos});
+      {required this.plano,
+      required this.atual,
+      required this.precos,
+      required this.rotuloContratar,
+      this.aoContratar});
 
   final Json plano;
   final bool atual;
   final bool precos;
+  final String rotuloContratar;
+
+  /// null = não dá para contratar daqui.
+  final VoidCallback? aoContratar;
 
   @override
   Widget build(BuildContext context) {
@@ -218,6 +255,11 @@ class _Plano extends StatelessWidget {
                     ?.copyWith(fontWeight: FontWeight.w600)),
             Text(
                 'ou ${formatarMoeda(plano.inteiro('anual_centavos'))} por ano'),
+          ],
+          if (aoContratar != null) ...[
+            const SizedBox(height: 12),
+            OutlinedButton(
+                onPressed: aoContratar, child: Text(rotuloContratar)),
           ],
         ],
       ),

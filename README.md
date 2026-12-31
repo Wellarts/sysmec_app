@@ -33,7 +33,7 @@ Todos funcionam offline (leem do banco local e gravam numa fila que sincroniza d
 | Comissões | todos (cada um vê as suas) | totais por situação; admin **aprova e fecha período (online)** |
 | Mecânicos e usuários | admin | mecânicos com regra de comissão, função e situação dos usuários, **convites (online)** |
 | Parâmetros | admin | regras da oficina e dados que saem nos comprovantes; **alterar parâmetros é online** |
-| Assinatura | admin | plano, validade, usuários ativos e os planos (preços só no computador); contratar e pagar é fora do app |
+| Assinatura | admin | plano, validade, usuários ativos e os planos, com preços, contratação e link de pagamento do Asaas (online), no computador e no celular |
 
 O ícone de nuvem na barra mostra o estado da sincronização. Tocando nele abre o painel com
 o que o servidor **rejeitou e o motivo** (por exemplo, estoque insuficiente ou desconto acima
@@ -161,6 +161,54 @@ test/clientes_repository_test.dart
 - Contato mostrado no app: `sysmecapp@gmail.com` (`emailContato`, em `lib/features/assinatura/assinatura_page.dart`).
 - Tabela nova com `oficina_id` precisa do gatilho `trg_exigir_assinatura` (veja a 031).
 
+## Cobrança pelo Asaas (migrações 036 e 037)
+
+O admin contrata no computador ou no celular, paga na página do Asaas (Pix, boleto ou cartão) e a assinatura renova sozinha.
+
+| Função (`supabase/functions`) | Quem chama | JWT |
+|---|---|---|
+| `contratar-assinatura` | o app, com o login do admin | verificar |
+| `asaas-webhook` | o Asaas; confere o token do cabeçalho | **sem** |
+| `asaas-rotina` | a rotina da 037, a cada 5 minutos, se houver pendência | **sem** |
+
+- A primeira cobrança vence no fim do teste ou do período já pago. Só o pagamento confirmado renova.
+- Cada cobrança renova uma vez só, mesmo com avisos repetidos ou fora de ordem.
+- Trocar de plano ou de período cria outra assinatura no Asaas e cancela a anterior. Quem usava Pix Automático ou cartão
+  autoriza de novo.
+- Mudar o preço em `planos` vale só para novas contratações.
+- Marcar a exclusão da oficina encerra a cobrança na hora. Se a exclusão for cancelada, é preciso contratar de novo.
+- Estorno só aparece no painel: não suspende ninguém.
+- **Play Store ou App Store:** as lojas restringem assinatura paga por fora. Para publicar lá, compile com
+  `--dart-define=LOJA_CELULAR=true`, que esconde preços, contratação e pagamento no celular, e confira a regra da loja
+  na época. O APK do site não precisa disso.
+- SMS, WhatsApp e ligação do Asaas ficam desligados. O e-mail continua.
+
+**Ativar nos testes**
+
+1. Crie a conta em <https://sandbox.asaas.com>, cadastre uma chave Pix e gere a chave da API (começa com `$aact_hmlg_`).
+2. Aplique a migração 036 e publique as três funções, com o JWT da tabela (feito em 30/12/2026).
+3. Em Supabase → Edge Functions → Secrets, cadastre (nunca no Git nem no app):
+   - `ASAAS_CHAVE`: a chave da API. O prefixo dela escolhe entre testes e produção.
+   - `ASAAS_TOKEN_AVISOS`: um texto aleatório de 32 a 255 caracteres, sem espaços.
+   - `ASAAS_OFICINAS_TESTE`: id da oficina de demonstração. Com a chave de testes, **só** as oficinas daqui contratam,
+     porque lá o pagamento é de mentira e renovaria uma oficina de verdade.
+4. No Asaas, em Integrações → Webhooks, crie um com a URL `https://jrmpibugrzzbukcantxd.supabase.co/functions/v1/asaas-webhook`,
+   o mesmo token, envio sequencial e todos os eventos de cobranças e de assinaturas.
+5. Aplique a 037 (feito em 30/12/2026). Contrate pela oficina de demonstração e confirme o pagamento no site de testes do Asaas.
+
+**Passar para a produção**
+
+Com chave de produção (`$aact_prod_`), ninguém contrata até existir o segredo `ASAAS_PRODUCAO` com o valor `sim`.
+Cancelar a renovação funciona sem ele.
+
+1. Cancele a renovação da oficina de demonstração e espere a rotina rodar. Só depois troque `ASAAS_CHAVE` e
+   `ASAAS_TOKEN_AVISOS`, crie o webhook na conta de produção e, por último,
+   cadastre `ASAAS_PRODUCAO` = `sim`.
+2. Inclua o Asaas na política de privacidade: ele recebe nome da oficina, CPF ou CNPJ e e-mail do admin.
+3. Só então distribua a versão do app com o botão "Contratar".
+
+**Testes:** com o banco descartável do painel ligado, `node --test supabase/testes/asaas.test.ts` (Node 22.18 ou mais novo).
+
 ## Agenda (migração 033)
 
 - Um agendamento nasce **agendado** e termina **concluído** ou **cancelado**. O encerrado não muda mais.
@@ -211,12 +259,12 @@ Menu → **Excluir conta** (`lib/features/conta`). Pede a senha e só funciona c
   podem falhar em cascata; use o painel para reenviar ou descartar na ordem.
 - Usuário desativado: o banco aceita o envio das pendências por 8 dias, mas o app ainda não chama
   essa função.
-- A cobrança da assinatura é manual: não há integração com Pix, boleto ou cartão.
+- A cobrança pelo Asaas está pronta no código e só funciona depois da ativação (veja "Cobrança pelo Asaas").
 - Comprovante em PDF A4; impressão térmica de 58 ou 80 mm ainda não foi ajustada.
 
 ## Próximos passos sugeridos
 
 1. Rodar, corrigir o que o compilador apontar e testar o fluxo completo: cliente, veículo, OS,
    peça, venda, recebimento e comissão.
-2. Telas de assinatura no painel e cobrança automática.
+2. Ativar a cobrança pelo Asaas: primeiro nos testes, depois na produção.
 3. Impressão térmica.
