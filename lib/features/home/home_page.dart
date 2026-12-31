@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/tema_modo.dart';
+import '../../core/ui/politica_privacidade.dart';
 import '../../core/data/armazem.dart';
 import '../../core/data/consultas.dart';
 import '../../core/sync/status_sync.dart';
@@ -299,6 +300,9 @@ class _HomePageState extends ConsumerState<HomePage> {
               cor: cores.primary),
           item(Icons.key_outlined, 'Alterar senha', _alterarSenha,
               cor: cores.primary),
+          item(Icons.privacy_tip_outlined, 'Privacidade',
+              () => abrirPoliticaPrivacidade(context),
+              cor: cores.primary),
           item(Icons.person_remove_outlined, 'Excluir conta', _excluirConta,
               cor: cores.primary),
           item(Icons.logout, 'Sair', () => sair(context, ref),
@@ -393,6 +397,17 @@ class _HomePageState extends ConsumerState<HomePage> {
             onTap: () {
               _chave.currentState?.closeDrawer();
               _alterarSenha();
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: ListTile(
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: const Text('Política de privacidade'),
+            onTap: () {
+              _chave.currentState?.closeDrawer();
+              abrirPoliticaPrivacidade(context);
             },
           ),
         ),

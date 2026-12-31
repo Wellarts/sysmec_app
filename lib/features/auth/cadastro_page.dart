@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/env.dart';
 import '../../core/providers.dart';
+import '../../core/ui/politica_privacidade.dart';
 import '../../core/ui/seletor.dart';
 import 'auth_ui.dart';
 import 'cadastro_situacao.dart';
@@ -222,6 +223,7 @@ class _CadastroPageState extends ConsumerState<CadastroPage> {
                 ),
               ],
             ),
+            const LinkPrivacidade(),
           ],
         ),
       ),

@@ -9,6 +9,7 @@ import '../../core/providers.dart';
 import '../../core/sync/sync_providers.dart';
 import '../../core/ui/campos.dart';
 import '../../core/ui/cartao.dart';
+import '../../core/ui/politica_privacidade.dart';
 import '../../core/util/erros.dart';
 import '../../core/util/exclusao.dart';
 import '../../core/util/json.dart';
@@ -277,6 +278,8 @@ class _ExcluirContaPageState extends ConsumerState<ExcluirContaPage> {
                         ),
                       ]),
                 ),
+              const SizedBox(height: 8),
+              const LinkPrivacidade(),
             ],
           ),
         ),
