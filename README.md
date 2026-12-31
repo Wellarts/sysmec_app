@@ -240,6 +240,10 @@ Menu → **Excluir conta** (`lib/features/conta`). Pede a senha e só funciona c
   `public/site`) e são publicados com ele, em `https://sysmec.wsys-app.com.br/site/`. O README do painel explica como
   atualizar o APK e a página a cada versão.
 - Em `privacidade.html`, quando houver CNPJ, inclua-o em "Quem é o responsável".
+- **Chave de assinatura do Android:** fica fora do Git, em `%USERPROFILE%\sysmec_chave` (`sysmec.jks` e `chave.properties`).
+  Sem ela, gerar a versão para distribuir dá erro, para não sair um APK que os celulares recusariam. Em outro computador,
+  copie a pasta do backup. **Não crie outra chave** com `tool/criar_chave.ps1`: quem já tem o app teria que desinstalar.
+  Rodar em modo de desenvolvimento não precisa dela.
 - Instalador do Windows ([Inno Setup 6](https://jrsoftware.org/isinfo.php)): extraia `SysMec-<versão>-Windows.zip` em `build/instalador` (pasta vazia) e rode
   `ISCC.exe /DVersao=<versão> windows\instalador\sysmec.iss`. Ele sai em `build/entrega`, sem assinatura digital, por
   isso o Windows mostra um aviso ao abrir. Copie-o para `public/site/baixar` do painel.

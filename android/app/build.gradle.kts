@@ -15,7 +15,17 @@ val dadosChave = Properties().apply {
     val arquivo = File(pastaChave, "chave.properties")
     if (arquivo.exists()) arquivo.inputStream().use { load(it) }
 }
-val temChave = dadosChave.getProperty("senha") != null
+val temChave = dadosChave.getProperty("senha") != null && File(pastaChave, "sysmec.jks").exists()
+
+// Sem a chave definitiva, a versão para distribuir não é gerada: o Android recusaria a atualização em quem já tem o app.
+gradle.taskGraph.whenReady {
+    if (!temChave && allTasks.any { it.project == project && it.name in listOf("packageRelease", "signReleaseBundle") }) {
+        throw GradleException(
+            "Falta a chave de assinatura do SysMec em $pastaChave (sysmec.jks e chave.properties). " +
+                "Copie a pasta do backup. NÃO crie outra chave: os celulares recusariam a atualização.",
+        )
+    }
+}
 
 android {
     namespace = "br.com.wsys.sysmec"
@@ -55,11 +65,7 @@ android {
 
     buildTypes {
         release {
-            // Sem a chave definitiva o app ainda é gerado, mas só serve para teste.
-            if (!temChave) {
-                logger.warn("AVISO: sem a chave definitiva; app assinado com a chave de testes.")
-            }
-            signingConfig = signingConfigs.getByName(if (temChave) "definitiva" else "debug")
+            signingConfig = signingConfigs.findByName("definitiva")
         }
     }
 }
