@@ -51,6 +51,7 @@ class DocumentoComercial {
     required this.totalCentavos,
     this.pagamentos = const [],
     this.observacao,
+    this.laudo,
     this.validade,
     this.aviso = 'Documento sem valor fiscal.',
   });
@@ -74,6 +75,9 @@ class DocumentoComercial {
   final int totalCentavos;
   final List<PagamentoDoc> pagamentos;
   final String? observacao;
+
+  /// Laudo do mecânico. Sai só no PDF.
+  final String? laudo;
 
   /// Último dia em que o preço do orçamento vale.
   final DateTime? validade;

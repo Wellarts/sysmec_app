@@ -97,6 +97,11 @@ Future<Uint8List> gerarPdf(DocumentoComercial d, {Uint8List? logo}) {
         tituloPdf('Observações'),
         pw.Text(d.observacao!),
       ],
+      if (d.laudo != null && d.laudo!.isNotEmpty) ...[
+        tituloPdf('Laudo'),
+        // Um laudo longo continua na página seguinte.
+        pw.Text(d.laudo!, overflow: pw.TextOverflow.span),
+      ],
       if (d.validade != null) ...[
         pw.SizedBox(height: 14),
         pw.Text('Orçamento válido até ${formatarData(d.validade!)}.',

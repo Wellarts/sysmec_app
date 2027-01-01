@@ -248,6 +248,7 @@ DocumentoComercial documentoDaOs({
     observacao: os.strN('defeito_relatado') == null
         ? null
         : 'Defeito relatado: ${os.str('defeito_relatado')}',
+    laudo: os.strN('laudo')?.trim(),
     validade: validade,
   );
 }
